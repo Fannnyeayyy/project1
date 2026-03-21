@@ -43,6 +43,8 @@ const rules = {
   serviceLevel:     { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], totalSales: [r.required('Total Sales'), r.int('Total Sales',0)], actualSales: [r.required('Actual Sales'), r.int('Actual Sales',0), r.maxRef('Actual Sales','totalSales','Total Sales')], periodDate: [r.requiredDate('Period Date')] },
   stockDistributor: { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], stockQuantity: [r.required('Stock Quantity'), r.int('Stock Quantity',0)], avgL3m: [r.required('Avg L3M'), r.int('Avg L3M',0)], periodDate: [r.date('Period Date')] },
   forecast:         { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], week1: [r.required('Week 1'), r.decimal('Week 1',0)], week2: [r.required('Week 2'), r.decimal('Week 2',0)], week3: [r.required('Week 3'), r.decimal('Week 3',0)], week4: [r.required('Week 4'), r.decimal('Week 4',0)], periodDate: [r.requiredDate('Period Date')] },
+  store:            { name: [r.required('Nama toko'), r.maxLength('Nama toko',150)], type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])] },
+  coverageProduct:  { type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])], productId: [r.required('Product'), r.positiveInt('Product ID')] },
 };
 
 module.exports = { validate, rules };

@@ -14,5 +14,6 @@ app.use(express.json());
 app.use('/api/auth', require('./modules/auth/auth.routes'));
 app.use('/api/master-table', require('./modules/master-table/master.routes'));
 app.use('/api/detail', require('./modules/detail/detail.routes'));
+app.use('/api/coverage', require('./modules/coverage/coverage.routes'));
 
 module.exports = app;

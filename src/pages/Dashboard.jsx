@@ -377,39 +377,6 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Badge periode aktif + tombol reset */}
-          <div className="flex items-center gap-2 mb-5">
-            <span
-              className="text-xs font-semibold px-3 py-1 rounded-full"
-              style={{
-                background: "#eff6ff",
-                color: "#2563eb",
-                border: "1px solid #dbeafe",
-              }}
-            >
-              📅 {filterLabel}
-            </span>
-            {(selectedYear || selectedMonth) && (
-              <button
-                onClick={handleReset}
-                className="text-xs font-medium px-3 py-1 rounded-full transition"
-                style={{
-                  background: "#f1f5f9",
-                  color: "#64748b",
-                  border: "1px solid #e2e8f0",
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.background = "#e2e8f0")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = "#f1f5f9")
-                }
-              >
-                Reset
-              </button>
-            )}
-          </div>
-
           {/* Stat Cards */}
           <div className="mb-5">
             <StatCards

@@ -50,15 +50,11 @@ function Navbar() {
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 text-sm font-medium px-3 py-1.5 rounded-lg border transition-all duration-150"
-          style={{ color: "#94a3b8", borderColor: "#e2e8f0" }}
+          style={{ color: "#D30000", borderColor: "#D30000" }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.color = "#ef4444";
-            e.currentTarget.style.borderColor = "#ef4444";
             e.currentTarget.style.background = "#fee2e2";
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.color = "#94a3b8";
-            e.currentTarget.style.borderColor = "#e2e8f0";
             e.currentTarget.style.background = "transparent";
           }}
         >

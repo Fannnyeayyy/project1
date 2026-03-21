@@ -11,10 +11,11 @@ const sequelize = require('./config/database');
 
 require('./models/master-table.model');
 require('./models/detail.model');
+require('./models/coverage.model');
 
 const PORT = process.env.PORT || 3000;
 
-sequelize.sync({ alter: false }).then(() => {
+sequelize.sync({ alter: false  }).then(() => {
   console.log('[DB] Database synced');
   app.listen(PORT, () => {
     console.log(`[SERVER] Running at http://localhost:${PORT}`);
