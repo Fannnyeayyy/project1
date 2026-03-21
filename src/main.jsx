@@ -1,10 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes, Navigate } from "react-router";
 import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Detail from "./pages/Detail.jsx";
+import ModernTrade from "./pages/ModernTrade.jsx";
+import GeneralTrade from "./pages/GeneralTrade.jsx";
 import UserPage from "./pages/User.jsx";
 import MasterTable from "./pages/MasterTable.jsx";
 import Home from "./pages/Home.jsx";
@@ -28,7 +30,10 @@ createRoot(document.getElementById("root")).render(
         {/* Protected routes — semua user yang sudah login */}
         <Route element={<ProtectedUser />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/detail" element={<Detail />} />
+          <Route path="/detail" element={<Navigate to="/detail/key-account" replace />} />
+          <Route path="/detail/key-account" element={<Detail />} />
+          <Route path="/detail/modern-trade" element={<ModernTrade />} />
+          <Route path="/detail/general-trade" element={<GeneralTrade />} />
         </Route>
 
         {/* Admin only routes */}

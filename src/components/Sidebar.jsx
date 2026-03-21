@@ -1,24 +1,33 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, FileText, User, ChevronsLeft, Table2 } from "lucide-react";
-import indomaret from "../assets/Logo_Indomaret.png";
+import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, LayoutDashboard } from "lucide-react";
+
+const DETAIL_SUBS = [
+  { name: "Key Account",              path: "/detail/key-account" },
+  { name: "Modern Trade Independent", path: "/detail/modern-trade" },
+  { name: "General Trade",            path: "/detail/general-trade" },
+];
 
 function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const isAdmin = (user.role || "").toLowerCase() === "admin";
 
+  const [detailOpen, setDetailOpen] = useState(
+    location.pathname.startsWith("/detail")
+  );
+
   const allMenuItems = [
-    { name: "Dashboard", path: "/dashboard", icon: Home, section: "Main" },
-    { name: "Detail", path: "/detail", icon: FileText, section: "Main" },
-    { name: "Master Table", path: "/master-table", icon: Table2, section: "Admin" },
-    { name: "User", path: "/user", icon: User, section: "Admin" },
+    { name: "Dashboard",    path: "/dashboard",    icon: Home,     section: "Main" },
+    { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
+    { name: "Master Table", path: "/master-table", icon: Table2,   section: "Admin" },
+    { name: "User",         path: "/user",         icon: User,     section: "Admin" },
   ];
 
   const menuItems = isAdmin ? allMenuItems : allMenuItems.filter(m => m.section !== "Admin");
-
-  const isActive = (path) => location.pathname === path;
-  const sections = isAdmin ? ["Main", "Admin"] : ["Main"];
+  const isActive  = (path) => location.pathname === path;
+  const isDetailActive = location.pathname.startsWith("/detail");
+  const sections  = isAdmin ? ["Main", "Admin"] : ["Main"];
 
   return (
     <aside
@@ -26,17 +35,14 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
       style={{ background: "#1e293b", borderRight: "1px solid #273549" }}
     >
       {/* Logo */}
-      <div
-        className="flex items-center gap-3 px-4 h-[58px] flex-shrink-0"
-        style={{ borderBottom: "1px solid #273549" }}
-      >
-        <img src={indomaret} alt="Indomaret" className="h-7 w-auto flex-shrink-0" />
+      <div className="flex items-center gap-3 px-4 h-[58px] flex-shrink-0" style={{ borderBottom: "1px solid #273549" }}>
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(135deg, #2563eb, #60a5fa)" }}>
+          <LayoutDashboard size={16} color="white" />
+        </div>
         {sidebarOpen && (
           <div>
-            <div className="text-sm font-bold text-white leading-tight">Indomaret</div>
-            <div className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "#475569" }}>
-              Management
-            </div>
+            <div className="text-sm font-bold text-white leading-tight">Distributor </div>
+            <div className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "#475569" }}>Management</div>
           </div>
         )}
       </div>
@@ -44,7 +50,7 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
       {/* Navigation */}
       <nav className="flex-1 px-3 py-3 overflow-y-auto">
         {sections.map((section) => {
-          const items = menuItems.filter((m) => m.section === section);
+          const items = menuItems.filter(m => m.section === section);
           return (
             <div key={section} className="mb-2">
               {sidebarOpen && (
@@ -56,6 +62,69 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
                 {items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.path);
+
+                  // ── Menu Detail dengan dropdown ──
+                  if (item.hasDropdown) {
+                    return (
+                      <div key={item.path}>
+                        {/* Trigger */}
+                        <button
+                          onClick={() => {
+                            if (sidebarOpen) setDetailOpen(o => !o);
+                          }}
+                          title={!sidebarOpen ? item.name : undefined}
+                          className={`w-full flex items-center rounded-lg transition-all duration-150 ${sidebarOpen ? "px-3 py-2.5 justify-between" : "px-0 py-2.5 justify-center"}`}
+                          style={{
+                            background: isDetailActive ? "#1e3a5f" : "transparent",
+                            color: isDetailActive ? "white" : "#94a3b8",
+                          }}
+                          onMouseEnter={e => { if (!isDetailActive) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; } }}
+                          onMouseLeave={e => { if (!isDetailActive) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94a3b8"; } }}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Icon size={18} className="flex-shrink-0" />
+                            {sidebarOpen && <span className="text-sm font-medium">{item.name}</span>}
+                          </div>
+                          {sidebarOpen && (
+                            <ChevronDown
+                              size={14}
+                              style={{
+                                transform: detailOpen ? "rotate(180deg)" : "rotate(0deg)",
+                                transition: "transform 0.2s",
+                                color: "#64748b",
+                              }}
+                            />
+                          )}
+                        </button>
+
+                        {/* Submenu */}
+                        {sidebarOpen && detailOpen && (
+                          <div className="ml-4 mt-0.5 flex flex-col gap-0.5 pl-3" style={{ borderLeft: "1px solid #273549" }}>
+                            {DETAIL_SUBS.map(sub => {
+                              const subActive = location.pathname === sub.path;
+                              return (
+                                <Link
+                                  key={sub.path}
+                                  to={sub.path}
+                                  className="text-xs font-medium px-3 py-2 rounded-lg transition-all duration-150"
+                                  style={{
+                                    color: subActive ? "white" : "#94a3b8",
+                                    background: subActive ? "#2563eb" : "transparent",
+                                  }}
+                                  onMouseEnter={e => { if (!subActive) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; } }}
+                                  onMouseLeave={e => { if (!subActive) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94a3b8"; } }}
+                                >
+                                  {sub.name}
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // ── Menu biasa ──
                   return (
                     <Link
                       key={item.path}
@@ -63,12 +132,8 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
                       title={!sidebarOpen ? item.name : undefined}
                       className={`flex items-center gap-3 rounded-lg transition-all duration-150 ${sidebarOpen ? "px-3 py-2.5" : "px-0 py-2.5 justify-center"}`}
                       style={{ background: active ? "#2563eb" : "transparent", color: active ? "white" : "#94a3b8" }}
-                      onMouseEnter={(e) => {
-                        if (!active) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!active) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94a3b8"; }
-                      }}
+                      onMouseEnter={e => { if (!active) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; } }}
+                      onMouseLeave={e => { if (!active) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94a3b8"; } }}
                     >
                       <Icon size={18} className="flex-shrink-0" />
                       {sidebarOpen && <span className="text-sm font-medium">{item.name}</span>}
@@ -87,8 +152,8 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className={`w-full flex items-center rounded-lg py-2 transition-all duration-150 ${sidebarOpen ? "gap-2 px-3" : "justify-center px-0"}`}
           style={{ color: "#64748b" }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#64748b"; }}
+          onMouseEnter={e => { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; }}
+          onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#64748b"; }}
         >
           <ChevronsLeft size={18} className={`transition-transform duration-300 ${sidebarOpen ? "" : "rotate-180"}`} />
           {sidebarOpen && <span className="text-xs font-medium">Collapse</span>}

@@ -350,8 +350,8 @@ function Detail() {
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
           <div className="mb-6">
-            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>Detail</h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Data operasional Indomaret secara detail</p>
+            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>Key Account</h1>
+            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Data operasional Key Account Indomaret secara detail</p>
           </div>
 
           {/* Filter bar */}
