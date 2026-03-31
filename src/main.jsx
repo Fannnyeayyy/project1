@@ -30,8 +30,10 @@ createRoot(document.getElementById("root")).render(
         {/* Protected routes — semua user yang sudah login */}
         <Route element={<ProtectedUser />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/detail" element={<Navigate to="/detail/key-account" replace />} />
-          <Route path="/detail/key-account" element={<Detail />} />
+          <Route path="/detail" element={<Navigate to="/detail/key-account/indomaret" replace />} />
+          <Route path="/detail/key-account" element={<Navigate to="/detail/key-account/indomaret" replace />} />
+          <Route path="/detail/key-account/indomaret" element={<Detail account="indomaret" />} />
+          <Route path="/detail/key-account/alfamart" element={<Detail account="alfamart" />} />
           <Route path="/detail/modern-trade" element={<ModernTrade />} />
           <Route path="/detail/general-trade" element={<GeneralTrade />} />
         </Route>

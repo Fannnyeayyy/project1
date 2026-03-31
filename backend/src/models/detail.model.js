@@ -1,12 +1,18 @@
 /**
  * detail.model.js
- * Versi 3 — tambah subBrandId & productId di Forecast
+ * Versi 4 — tambah field 'account' di semua tabel detail.
+ * account: 'indomaret' | 'alfamart' (default: 'indomaret')
  */
 const sequelize = require('../config/database');
 const { DataTypes } = require('sequelize');
 const { Brand, SubBrand, Product } = require('./master-table.model');
 
 const defaultOptions = { paranoid: true };
+const accountField = {
+  type: DataTypes.STRING,
+  allowNull: false,
+  defaultValue: 'indomaret',
+};
 
 // ── LEADTIME DELIVERY
 const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
@@ -17,10 +23,11 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   eta:        { type: DataTypes.DATEONLY, allowNull: false },
   status:     { type: DataTypes.ENUM('Pending', 'In Transit', 'Delivered', 'Delayed', 'Cancelled'), allowNull: false, defaultValue: 'Pending' },
   tanggalKeluarPabrik: { type: DataTypes.DATEONLY, allowNull: true },
-  notes:      { type: DataTypes.TEXT, allowNull: true }
+  notes:      { type: DataTypes.TEXT, allowNull: true },
+  account:    accountField,
 }, defaultOptions);
 
-// ── STOCK INDOMARET
+// ── STOCK INDOMARET (nama tabel tetap, tapi bisa filter by account)
 const StockIndomaret = sequelize.define('stock_indomaret', {
   brandId:    { type: DataTypes.INTEGER, allowNull: false, references: { model: Brand, key: 'id' } },
   subBrandId: { type: DataTypes.INTEGER, allowNull: false, references: { model: SubBrand, key: 'id' } },
@@ -28,7 +35,8 @@ const StockIndomaret = sequelize.define('stock_indomaret', {
   avgL3m:     { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   totalValue: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
   isActive:   { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-  periodDate: { type: DataTypes.DATEONLY, allowNull: true }
+  periodDate: { type: DataTypes.DATEONLY, allowNull: true },
+  account:    accountField,
 }, defaultOptions);
 
 // ── SERVICE LEVEL PERFORMANCE
@@ -40,7 +48,8 @@ const ServiceLevelPerformance = sequelize.define('service_level_performance', {
   actualSales:   { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   loseSales:     { type: DataTypes.INTEGER, allowNull: true },
   performance:   { type: DataTypes.DECIMAL(5, 2), allowNull: true },
-  periodDate: { type: DataTypes.DATEONLY, allowNull: true }
+  periodDate: { type: DataTypes.DATEONLY, allowNull: true },
+  account:    accountField,
 }, defaultOptions);
 
 // ── STOCK DISTRIBUTOR
@@ -52,10 +61,11 @@ const StockDistributor = sequelize.define('stock_distributor', {
   avgL3m:     { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   totalValue: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
   lastUpdated: { type: DataTypes.DATE, allowNull: true, defaultValue: DataTypes.NOW },
-  periodDate:  { type: DataTypes.DATEONLY, allowNull: true }
+  periodDate:  { type: DataTypes.DATEONLY, allowNull: true },
+  account:     accountField,
 }, defaultOptions);
 
-// ── FORECAST — tambah 
+// ── FORECAST
 const Forecast = sequelize.define('forecast', {
   brandId:    { type: DataTypes.INTEGER, allowNull: false, references: { model: Brand, key: 'id' } },
   subBrandId: { type: DataTypes.INTEGER, allowNull: false, references: { model: SubBrand, key: 'id' } },
@@ -64,7 +74,8 @@ const Forecast = sequelize.define('forecast', {
   week2:      { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
   week3:      { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
   week4:      { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
-  periodDate: { type: DataTypes.DATEONLY, allowNull: false }
+  periodDate: { type: DataTypes.DATEONLY, allowNull: false },
+  account:    accountField,
 }, defaultOptions);
 
 // ── RELASI
@@ -77,7 +88,6 @@ const Forecast = sequelize.define('forecast', {
   Model.belongsTo(Product, { foreignKey: 'productId' });
 });
 
-// Forecast relasi
 Brand.hasMany(Forecast, { foreignKey: 'brandId', onDelete: 'CASCADE' });
 Forecast.belongsTo(Brand, { foreignKey: 'brandId' });
 SubBrand.hasMany(Forecast, { foreignKey: 'subBrandId', onDelete: 'CASCADE' });

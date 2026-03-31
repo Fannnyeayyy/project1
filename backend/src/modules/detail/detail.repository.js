@@ -1,6 +1,6 @@
 /**
  * detail.repository.js
- * Layer akses database untuk semua tabel detail.
+ * Layer akses database — semua query support filter 'account'.
  */
 const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
@@ -16,10 +16,11 @@ const getHarga = async (productId) => {
 };
 
 // ── LEADTIME DELIVERY
-const findAllLeadtime = async ({ brandId, subBrandId } = {}) => {
+const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
+  if (account)    where.account    = account;
   return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
 };
 const createLeadtime = async (data) => LeadtimeDelivery.create(data);
@@ -27,11 +28,12 @@ const updateLeadtime = async (id, data) => { const r = await LeadtimeDelivery.fi
 const deleteLeadtime = async (id) => LeadtimeDelivery.destroy({ where: { id } });
 
 // ── STOCK INDOMARET
-const findAllStockIndomaret = async ({ brandId, subBrandId, periodDate } = {}) => {
+const findAllStockIndomaret = async ({ brandId, subBrandId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
+  if (account)    where.account    = account;
   return StockIndomaret.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
 };
 const createStockIndomaret = async (data) => {
@@ -49,11 +51,12 @@ const updateStockIndomaret = async (id, data) => {
 const deleteStockIndomaret = async (id) => StockIndomaret.destroy({ where: { id } });
 
 // ── SERVICE LEVEL PERFORMANCE
-const findAllServiceLevel = async ({ brandId, subBrandId, periodDate } = {}) => {
+const findAllServiceLevel = async ({ brandId, subBrandId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
+  if (account)    where.account    = account;
   return ServiceLevelPerformance.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
 };
 const getTotalSalesPerBrand = async () => {
@@ -74,11 +77,12 @@ const updateServiceLevel = async (id, data) => { const r = await ServiceLevelPer
 const deleteServiceLevel  = async (id) => ServiceLevelPerformance.destroy({ where: { id } });
 
 // ── STOCK DISTRIBUTOR
-const findAllStockDistributor = async ({ brandId, subBrandId, periodDate } = {}) => {
+const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
+  if (account)    where.account    = account;
   return StockDistributor.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['lastUpdated', 'DESC']] });
 };
 const createStockDistributor = async (data) => {
@@ -95,13 +99,14 @@ const updateStockDistributor = async (id, data) => {
 };
 const deleteStockDistributor = async (id) => StockDistributor.destroy({ where: { id } });
 
-// ── FORECAST — sekarang include SubBrand & Product
-const findAllForecast = async ({ brandId, subBrandId, productId, periodDate } = {}) => {
+// ── FORECAST
+const findAllForecast = async ({ brandId, subBrandId, productId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (productId)  where.productId  = parseInt(productId);
   if (periodDate) where.periodDate = periodDate;
+  if (account)    where.account    = account;
   return Forecast.findAll({
     where,
     include: [includeBrand, includeSubBrand, includeProduct],

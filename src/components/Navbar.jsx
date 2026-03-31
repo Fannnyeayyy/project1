@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from "react-router";
 
 const PAGE_TITLES = {
   "/dashboard": "Dashboard",
-  "/detail/key-account": "Key Account",
+  "/detail/key-account/indomaret": "Key Account — Indomaret",
+  "/detail/key-account/alfamart": "Key Account — Alfamart",
   "/detail/modern-trade": "Modern Trade Independent",
   "/detail/general-trade": "General Trade",
   "/master-table": "Master Table",
@@ -29,10 +30,9 @@ function Navbar() {
 
   return (
     <header className="bg-white flex items-center justify-between px-6 h-[58px] flex-shrink-0" style={{ borderBottom: "1px solid #e2e8f0" }}>
-     <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">{pageTitle}</h2>
+      <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">{pageTitle}</h2>
 
       <div className="flex items-center gap-4">
-        {/* User Info */}
         <div className="flex items-center gap-3">
           <div className="text-right">
             <p className="text-sm font-semibold text-slate-800">{username}</p>
@@ -46,17 +46,12 @@ function Navbar() {
           </div>
         </div>
 
-        {/* Logout */}
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 text-sm font-medium px-3 py-1.5 rounded-lg border transition-all duration-150"
           style={{ color: "#D30000", borderColor: "#D30000" }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "#fee2e2";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
+          onMouseEnter={e => e.currentTarget.style.background = "#fee2e2"}
+          onMouseLeave={e => e.currentTarget.style.background = "transparent"}
         >
           <LogOut size={15} />
           <span>Logout</span>

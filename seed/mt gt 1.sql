@@ -1,133 +1,387 @@
 -- ============================================================
--- SEED STATUS — pakai actual DB IDs
--- GT Stores: 16=Toko Budi, 2=Kios Ceria, 17=Kios Cintya, 18=Kios Claudya,
---            19=Kios Cristan, 20=Kios Cristin, 7=Kios D Kanatang,
---            8=Kios Damai, 9=Kios Dealova, 10=Toko Anwar
--- GT CovProds: 5(prod11), 6(prod12), 7(prod10), 8(prod15), 9(prod18)
--- MT Stores: 11=Mirota Godean, 12=Mirota Malioboro, 13=Luwes 1, 14=Luwes 2, 15=Mirota Kasihan
--- MT CovProds: 1(prod11), 2(prod12), 3(prod14), 4(prod16), 11(prod17),
---              12(prod19), 13(prod21), 14(prod22), 15(prod23)
+-- SEED COVERAGE LENGKAP (stores, products, statuses)
+-- Pakai subquery — aman untuk DB baru
+-- Jalanin SETELAH seed utama (brands/products sudah ada)
 -- ============================================================
 
--- Hapus status lama biar ga duplikat
-DELETE FROM store_product_statuses;
+-- GT Stores
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Toko Budi', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Ceria Maumere', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Cintya Cancar', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Claudya Aimere', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Cristan Karot', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Cristin / Rowang Ruteng', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios D Kanatang Waingapu', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Damai Lembor', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Kios Dealova', 'GT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Toko Anwar', 'GT', datetime('now'), datetime('now'));
 
--- ── GT STATUS (10 toko × 5 covprod)
--- Toko Budi (16): [1,1,1,1,1]
-INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) VALUES
-(16,5,1,datetime('now'),datetime('now')),
-(16,6,1,datetime('now'),datetime('now')),
-(16,7,1,datetime('now'),datetime('now')),
-(16,8,1,datetime('now'),datetime('now')),
-(16,9,1,datetime('now'),datetime('now')),
--- Kios Ceria (2): [1,1,1,1,1]
-(2,5,1,datetime('now'),datetime('now')),
-(2,6,1,datetime('now'),datetime('now')),
-(2,7,1,datetime('now'),datetime('now')),
-(2,8,1,datetime('now'),datetime('now')),
-(2,9,1,datetime('now'),datetime('now')),
--- Kios Cintya (17): [1,1,0,1,0]
-(17,5,1,datetime('now'),datetime('now')),
-(17,6,1,datetime('now'),datetime('now')),
-(17,7,0,datetime('now'),datetime('now')),
-(17,8,1,datetime('now'),datetime('now')),
-(17,9,0,datetime('now'),datetime('now')),
--- Kios Claudya (18): [1,0,1,0,1]
-(18,5,1,datetime('now'),datetime('now')),
-(18,6,0,datetime('now'),datetime('now')),
-(18,7,1,datetime('now'),datetime('now')),
-(18,8,0,datetime('now'),datetime('now')),
-(18,9,1,datetime('now'),datetime('now')),
--- Kios Cristan (19): [1,1,0,1,1]
-(19,5,1,datetime('now'),datetime('now')),
-(19,6,1,datetime('now'),datetime('now')),
-(19,7,0,datetime('now'),datetime('now')),
-(19,8,1,datetime('now'),datetime('now')),
-(19,9,1,datetime('now'),datetime('now')),
--- Kios Cristin (20): [1,1,1,1,1]
-(20,5,1,datetime('now'),datetime('now')),
-(20,6,1,datetime('now'),datetime('now')),
-(20,7,1,datetime('now'),datetime('now')),
-(20,8,1,datetime('now'),datetime('now')),
-(20,9,1,datetime('now'),datetime('now')),
--- Kios D Kanatang (7): [1,0,1,0,0]
-(7,5,1,datetime('now'),datetime('now')),
-(7,6,0,datetime('now'),datetime('now')),
-(7,7,1,datetime('now'),datetime('now')),
-(7,8,0,datetime('now'),datetime('now')),
-(7,9,0,datetime('now'),datetime('now')),
--- Kios Damai (8): [1,1,0,1,1]
-(8,5,1,datetime('now'),datetime('now')),
-(8,6,1,datetime('now'),datetime('now')),
-(8,7,0,datetime('now'),datetime('now')),
-(8,8,1,datetime('now'),datetime('now')),
-(8,9,1,datetime('now'),datetime('now')),
--- Kios Dealova (9): [1,1,1,1,1]
-(9,5,1,datetime('now'),datetime('now')),
-(9,6,1,datetime('now'),datetime('now')),
-(9,7,1,datetime('now'),datetime('now')),
-(9,8,1,datetime('now'),datetime('now')),
-(9,9,1,datetime('now'),datetime('now')),
--- Toko Anwar (10): [1,1,1,1,1]
-(10,5,1,datetime('now'),datetime('now')),
-(10,6,1,datetime('now'),datetime('now')),
-(10,7,1,datetime('now'),datetime('now')),
-(10,8,1,datetime('now'),datetime('now')),
-(10,9,1,datetime('now'),datetime('now'));
+-- MT Stores
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Mirota Godean', 'MT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Mirota Malioboro', 'MT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Luwes 1', 'MT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Luwes 2', 'MT', datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO stores (name, type, createdAt, updatedAt) VALUES ('Mirota Kasihan', 'MT', datetime('now'), datetime('now'));
 
--- ── MT STATUS (5 toko × 9 covprod)
--- CovProd 1(prod11): Mirota Godean=1, Malioboro=1, Luwes1=1, Luwes2=1, Kasihan=1
-INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) VALUES
-(11,1,1,datetime('now'),datetime('now')),
-(12,1,1,datetime('now'),datetime('now')),
-(13,1,1,datetime('now'),datetime('now')),
-(14,1,1,datetime('now'),datetime('now')),
-(15,1,1,datetime('now'),datetime('now')),
--- CovProd 2(prod12): [1,1,1,1,1]
-(11,2,1,datetime('now'),datetime('now')),
-(12,2,1,datetime('now'),datetime('now')),
-(13,2,1,datetime('now'),datetime('now')),
-(14,2,1,datetime('now'),datetime('now')),
-(15,2,1,datetime('now'),datetime('now')),
--- CovProd 3(prod14): [0,1,0,1,0]
-(11,3,0,datetime('now'),datetime('now')),
-(12,3,1,datetime('now'),datetime('now')),
-(13,3,0,datetime('now'),datetime('now')),
-(14,3,1,datetime('now'),datetime('now')),
-(15,3,0,datetime('now'),datetime('now')),
--- CovProd 4(prod16): [1,0,1,0,1]
-(11,4,1,datetime('now'),datetime('now')),
-(12,4,0,datetime('now'),datetime('now')),
-(13,4,1,datetime('now'),datetime('now')),
-(14,4,0,datetime('now'),datetime('now')),
-(15,4,1,datetime('now'),datetime('now')),
--- CovProd 11(prod17): [1,1,0,1,1]
-(11,11,1,datetime('now'),datetime('now')),
-(12,11,1,datetime('now'),datetime('now')),
-(13,11,0,datetime('now'),datetime('now')),
-(14,11,1,datetime('now'),datetime('now')),
-(15,11,1,datetime('now'),datetime('now')),
--- CovProd 12(prod19): [1,0,1,1,0]
-(11,12,1,datetime('now'),datetime('now')),
-(12,12,0,datetime('now'),datetime('now')),
-(13,12,1,datetime('now'),datetime('now')),
-(14,12,1,datetime('now'),datetime('now')),
-(15,12,0,datetime('now'),datetime('now')),
--- CovProd 13(prod21): [0,1,0,1,1]
-(11,13,0,datetime('now'),datetime('now')),
-(12,13,1,datetime('now'),datetime('now')),
-(13,13,0,datetime('now'),datetime('now')),
-(14,13,1,datetime('now'),datetime('now')),
-(15,13,1,datetime('now'),datetime('now')),
--- CovProd 14(prod22): [1,1,1,0,0]
-(11,14,1,datetime('now'),datetime('now')),
-(12,14,1,datetime('now'),datetime('now')),
-(13,14,1,datetime('now'),datetime('now')),
-(14,14,0,datetime('now'),datetime('now')),
-(15,14,0,datetime('now'),datetime('now')),
--- CovProd 15(prod23): [1,0,0,1,1]
-(11,15,1,datetime('now'),datetime('now')),
-(12,15,0,datetime('now'),datetime('now')),
-(13,15,0,datetime('now'),datetime('now')),
-(14,15,1,datetime('now'),datetime('now')),
-(15,15,1,datetime('now'),datetime('now'));
+-- GT Coverage Products
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('GT', 11, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('GT', 12, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('GT', 10, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('GT', 15, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('GT', 18, datetime('now'), datetime('now'));
+
+-- MT Coverage Products (50)
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 1, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 2, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 3, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 4, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 5, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 6, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 7, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 8, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 9, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 10, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 11, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 12, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 13, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 14, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 15, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 16, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 17, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 18, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 19, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 20, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 21, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 22, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 23, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 24, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 25, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 26, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 27, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 28, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 29, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 30, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 31, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 32, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 33, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 34, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 35, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 36, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 37, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 38, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 39, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 40, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 41, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 42, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 43, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 44, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 45, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 46, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 47, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 48, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 49, datetime('now'), datetime('now'));
+INSERT OR IGNORE INTO coverage_products (type, productId, createdAt, updatedAt) VALUES ('MT', 50, datetime('now'), datetime('now'));
+
+-- GT Statuses (subquery-based)
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Budi' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Budi' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Budi' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Budi' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Budi' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Ceria Maumere' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Ceria Maumere' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Ceria Maumere' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Ceria Maumere' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Ceria Maumere' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cintya Cancar' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cintya Cancar' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cintya Cancar' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cintya Cancar' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cintya Cancar' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Claudya Aimere' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Claudya Aimere' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Claudya Aimere' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Claudya Aimere' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Claudya Aimere' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristan Karot' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristan Karot' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristan Karot' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristan Karot' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristan Karot' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristin / Rowang Ruteng' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristin / Rowang Ruteng' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristin / Rowang Ruteng' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristin / Rowang Ruteng' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Cristin / Rowang Ruteng' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios D Kanatang Waingapu' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios D Kanatang Waingapu' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios D Kanatang Waingapu' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios D Kanatang Waingapu' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios D Kanatang Waingapu' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Damai Lembor' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Damai Lembor' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Damai Lembor' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Damai Lembor' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Damai Lembor' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Dealova' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Dealova' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Dealova' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Dealova' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Kios Dealova' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Anwar' AND s.type='GT' AND cp.type='GT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Anwar' AND s.type='GT' AND cp.type='GT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Anwar' AND s.type='GT' AND cp.type='GT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Anwar' AND s.type='GT' AND cp.type='GT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Toko Anwar' AND s.type='GT' AND cp.type='GT' AND cp.productId=18;
+
+-- MT Statuses (subquery-based)
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=1;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=2;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=3;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=4;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=5;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=6;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=7;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=8;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=9;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=13;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=14;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=16;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=17;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=19;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=20;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=21;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=22;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=23;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=24;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=25;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=26;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=27;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=28;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=29;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=30;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=31;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=32;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=33;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=34;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=35;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=36;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=37;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=38;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=39;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=40;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=41;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=42;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=43;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=44;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=45;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=46;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=47;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=48;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=49;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Godean' AND s.type='MT' AND cp.type='MT' AND cp.productId=50;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=1;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=2;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=3;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=4;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=5;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=6;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=7;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=8;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=9;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=13;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=14;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=16;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=17;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=19;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=20;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=21;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=22;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=23;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=24;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=25;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=26;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=27;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=28;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=29;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=30;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=31;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=32;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=33;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=34;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=35;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=36;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=37;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=38;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=39;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=40;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=41;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=42;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=43;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=44;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=45;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=46;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=47;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=48;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=49;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Malioboro' AND s.type='MT' AND cp.type='MT' AND cp.productId=50;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=1;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=2;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=3;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=4;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=5;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=6;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=7;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=8;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=9;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=13;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=14;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=16;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=17;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=19;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=20;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=21;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=22;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=23;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=24;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=25;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=26;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=27;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=28;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=29;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=30;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=31;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=32;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=33;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=34;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=35;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=36;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=37;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=38;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=39;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=40;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=41;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=42;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=43;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=44;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=45;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=46;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=47;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=48;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=49;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 1' AND s.type='MT' AND cp.type='MT' AND cp.productId=50;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=1;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=2;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=3;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=4;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=5;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=6;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=7;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=8;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=9;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=13;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=14;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=16;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=17;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=19;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=20;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=21;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=22;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=23;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=24;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=25;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=26;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=27;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=28;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=29;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=30;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=31;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=32;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=33;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=34;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=35;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=36;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=37;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=38;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=39;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=40;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=41;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=42;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=43;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=44;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=45;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=46;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=47;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=48;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=49;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Luwes 2' AND s.type='MT' AND cp.type='MT' AND cp.productId=50;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=1;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=2;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=3;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=4;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=5;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=6;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=7;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=8;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=9;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=10;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=11;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=12;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=13;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=14;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=15;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=16;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=17;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=18;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=19;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=20;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=21;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=22;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=23;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=24;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=25;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=26;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=27;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=28;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=29;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=30;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=31;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=32;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=33;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=34;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=35;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=36;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=37;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=38;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=39;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=40;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=41;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=42;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=43;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=44;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=45;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=46;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 1, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=47;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=48;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=49;
+INSERT INTO store_product_statuses (storeId, coverageProductId, fulfilled, createdAt, updatedAt) SELECT s.id, cp.id, 0, datetime('now'), datetime('now') FROM stores s, coverage_products cp WHERE s.name='Mirota Kasihan' AND s.type='MT' AND cp.type='MT' AND cp.productId=50;

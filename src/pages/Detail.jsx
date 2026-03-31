@@ -155,7 +155,8 @@ function DataTable({ columns, data, loading, onEdit, onDelete, color, isAdmin = 
   );
 }
 
-function Detail() {
+function Detail({ account = "indomaret" }) {
+  const accountLabel = account === "indomaret" ? "Indomaret" : "Alfamart";
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState("leadtime");
   const navigate = useNavigate();
@@ -196,12 +197,11 @@ function Detail() {
     axios.get("http://localhost:3000/api/master-table/product/list", { headers: h }).then(r => setProducts(r.data)).catch(() => {});
   }, []);
 
-  useEffect(() => { fetchAll(); }, [filterBrand, filterSubBrand, filterMonth, filterYear]);
+  useEffect(() => { fetchAll(); }, [filterBrand, filterSubBrand, filterMonth, filterYear, account]);
 
   const fetchAll = async () => {
     setLoading(true);
-    // Hanya filter brand & subBrand di backend, period filter di frontend
-    const filters = {};
+    const filters = { account };
     if (filterBrand)    filters.brandId    = filterBrand;
     if (filterSubBrand) filters.subBrandId = filterSubBrand;
 
@@ -252,7 +252,8 @@ function Detail() {
   const closeDelete = () => setDeleteModal({ open: false, id: null, type: null });
 
   const makeSubmit = (type, addFn, editFn, label) => async (data, id) => {
-    const result = id ? await editFn(id, data) : await addFn(data);
+    const payload = { ...data, account };
+    const result = id ? await editFn(id, payload) : await addFn(payload);
     if (result.success) { showToast("success", id ? `${label} diupdate!` : `${label} ditambahkan!`); closeForm(type); fetchAll(); }
     else showToast("error", result.message);
   };
@@ -350,8 +351,8 @@ function Detail() {
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
           <div className="mb-6">
-            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>Key Account</h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Data operasional Key Account Indomaret secara detail</p>
+            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>Key Account — {accountLabel}</h1>
+            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Data operasional Key Account {accountLabel} secara detail</p>
           </div>
 
           {/* Filter bar */}

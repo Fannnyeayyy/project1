@@ -10,13 +10,13 @@ const STATUSES = [
 
 function LeadtimeCard({ leadtimes }) {
   return (
-    <div className="bg-white rounded-xl px-5 py-4" style={{ border: "1px solid #e2e8f0" }}>
+    <div className="bg-white rounded-xl px-5 py-4 flex flex-col" style={{ border: "1px solid #e2e8f0" }}>
       <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: "#94a3b8" }}>Status Leadtime</p>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-5 gap-2 flex-1 items-center">
         {STATUSES.map(({ status, color, bg, Icon }) => {
           const count = leadtimes.filter(l => l.status === status).length;
           return (
-            <div key={status} className="flex flex-col items-center justify-center py-2 rounded-lg gap-1" style={{ background: bg }}>
+            <div key={status} className="flex flex-col items-center justify-center py-3 rounded-lg gap-1" style={{ background: bg }}>
               <Icon size={13} style={{ color }} />
               <span className="text-base font-bold leading-none" style={{ color }}>{count}</span>
               <span className="text-[9px] font-semibold text-center leading-tight" style={{ color }}>{status}</span>
@@ -59,7 +59,10 @@ function TopLoseCard({ topLose, fmtM }) {
   );
 }
 
-export default function LeadtimeLoseSales({ leadtimes, topLose, fmtM }) {
+export default function LeadtimeLoseSales({ leadtimes, topLose = [], fmtM, standalone = false }) {
+  if (standalone) {
+    return <LeadtimeCard leadtimes={leadtimes} />;
+  }
   return (
     <div className="grid grid-cols-2 gap-5 mb-6">
       <LeadtimeCard leadtimes={leadtimes} />

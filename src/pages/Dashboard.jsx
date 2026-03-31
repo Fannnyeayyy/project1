@@ -6,6 +6,7 @@ import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 import StatCards from "../components/dashboard/StatCards";
 import LeadtimeLoseSales from "../components/dashboard/LeadtimeLoseSales";
+import CoverageOverview from "../components/dashboard/CoverageOverview";
 import ForecastCard from "../components/dashboard/ForecastCard";
 import BrandPerformanceCard from "../components/dashboard/BrandPerformanceCard";
 
@@ -389,12 +390,12 @@ export default function Dashboard() {
             />
           </div>
 
-          {/* Leadtime + Lose Sales */}
-          <div className="mb-5">
+          {/* Coverage Overview + Leadtime Status */}
+          <div className="grid grid-cols-2 gap-5 mb-5">
+            <CoverageOverview />
             <LeadtimeLoseSales
               leadtimes={filteredLeadtimes}
-              topLose={topLose}
-              fmtM={fmtM}
+              standalone
             />
           </div>
 

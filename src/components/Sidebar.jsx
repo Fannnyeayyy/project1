@@ -1,9 +1,15 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, LayoutDashboard } from "lucide-react";
+import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, LayoutDashboard, ScrollText } from "lucide-react";
 
 const DETAIL_SUBS = [
-  { name: "Key Account",              path: "/detail/key-account" },
+  {
+    name: "Key Account", path: "/detail/key-account",
+    children: [
+      { name: "Indomaret", path: "/detail/key-account/indomaret" },
+      { name: "Alfamart",  path: "/detail/key-account/alfamart" },
+    ]
+  },
   { name: "Modern Trade Independent", path: "/detail/modern-trade" },
   { name: "General Trade",            path: "/detail/general-trade" },
 ];
@@ -16,12 +22,16 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const [detailOpen, setDetailOpen] = useState(
     location.pathname.startsWith("/detail")
   );
+  const [kaOpen, setKaOpen] = useState(
+    location.pathname.startsWith("/detail/key-account")
+  );
 
   const allMenuItems = [
     { name: "Dashboard",    path: "/dashboard",    icon: Home,     section: "Main" },
     { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
-    { name: "Master Table", path: "/master-table", icon: Table2,   section: "Admin" },
-    { name: "User",         path: "/user",         icon: User,     section: "Admin" },
+    { name: "Master Table",  path: "/master-table",  icon: Table2,     section: "Admin" },
+    { name: "User",          path: "/user",          icon: User,       section: "Admin" },
+    { name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },
   ];
 
   const menuItems = isAdmin ? allMenuItems : allMenuItems.filter(m => m.section !== "Admin");
@@ -41,7 +51,7 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
         </div>
         {sidebarOpen && (
           <div>
-            <div className="text-sm font-bold text-white leading-tight">Distributor </div>
+            <div className="text-sm font-bold text-white leading-tight">Supply Chain</div>
             <div className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "#475569" }}>Management</div>
           </div>
         )}
@@ -101,6 +111,46 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
                         {sidebarOpen && detailOpen && (
                           <div className="ml-4 mt-0.5 flex flex-col gap-0.5 pl-3" style={{ borderLeft: "1px solid #273549" }}>
                             {DETAIL_SUBS.map(sub => {
+                              // Nested submenu (Key Account)
+                              if (sub.children) {
+                                const kaActive = location.pathname.startsWith(sub.path);
+                                return (
+                                  <div key={sub.path}>
+                                    <button
+                                      onClick={() => setKaOpen(o => !o)}
+                                      className="w-full flex items-center justify-between text-xs font-medium px-3 py-2 rounded-lg transition-all duration-150"
+                                      style={{
+                                        color: kaActive ? "white" : "#94a3b8",
+                                        background: kaActive && !kaOpen ? "#2563eb" : "transparent",
+                                      }}
+                                      onMouseEnter={e => { if (!kaActive) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; } }}
+                                      onMouseLeave={e => { if (!kaActive) { e.currentTarget.style.background = kaActive && !kaOpen ? "#2563eb" : "transparent"; e.currentTarget.style.color = kaActive ? "white" : "#94a3b8"; } }}
+                                    >
+                                      <span>{sub.name}</span>
+                                      <ChevronDown size={12} style={{ transform: kaOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", color: "#64748b" }} />
+                                    </button>
+                                    {kaOpen && (
+                                      <div className="ml-3 mt-0.5 flex flex-col gap-0.5 pl-3" style={{ borderLeft: "1px solid #273549" }}>
+                                        {sub.children.map(child => {
+                                          const childActive = location.pathname === child.path;
+                                          return (
+                                            <Link key={child.path} to={child.path}
+                                              className="text-xs font-medium px-3 py-2 rounded-lg transition-all duration-150"
+                                              style={{ color: childActive ? "white" : "#94a3b8", background: childActive ? "#2563eb" : "transparent" }}
+                                              onMouseEnter={e => { if (!childActive) { e.currentTarget.style.background = "#273549"; e.currentTarget.style.color = "#e2e8f0"; } }}
+                                              onMouseLeave={e => { if (!childActive) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#94a3b8"; } }}
+                                            >
+                                              {child.name}
+                                            </Link>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              // Normal submenu item
                               const subActive = location.pathname === sub.path;
                               return (
                                 <Link
