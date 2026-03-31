@@ -31,7 +31,7 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
     { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
     { name: "Master Table",  path: "/master-table",  icon: Table2,     section: "Admin" },
     { name: "User",          path: "/user",          icon: User,       section: "Admin" },
-    { name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },
+    //{ name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },
   ];
 
   const menuItems = isAdmin ? allMenuItems : allMenuItems.filter(m => m.section !== "Admin");
