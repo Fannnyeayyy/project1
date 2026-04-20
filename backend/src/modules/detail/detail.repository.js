@@ -1,6 +1,7 @@
 /**
  * detail.repository.js
  * Layer akses database — semua query support filter 'account'.
+ * Stock Distributor: create/update/delete auto-sync kedua account.
  */
 const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
@@ -76,7 +77,7 @@ const createServiceLevel = async (data) => { return ServiceLevelPerformance.crea
 const updateServiceLevel = async (id, data) => { const r = await ServiceLevelPerformance.findByPk(id); if (r) { await r.update(calcServiceLevel(data)); } return r; };
 const deleteServiceLevel  = async (id) => ServiceLevelPerformance.destroy({ where: { id } });
 
-// ── STOCK DISTRIBUTOR
+// ── STOCK DISTRIBUTOR (auto-sync kedua account)
 const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
@@ -85,19 +86,42 @@ const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, accoun
   if (account)    where.account    = account;
   return StockDistributor.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['lastUpdated', 'DESC']] });
 };
+
 const createStockDistributor = async (data) => {
   const harga = await getHarga(data.productId);
   data.totalValue = (parseInt(data.stockQuantity) || 0) * harga;
-  return StockDistributor.create(data);
+  const indomaret = await StockDistributor.create({ ...data, account: 'indomaret' });
+  await StockDistributor.create({ ...data, account: 'alfamart' });
+  return indomaret;
 };
+
 const updateStockDistributor = async (id, data) => {
   const r = await StockDistributor.findByPk(id);
   if (!r) return null;
   const harga = await getHarga(data.productId || r.productId);
   data.totalValue = (parseInt(data.stockQuantity ?? r.stockQuantity) || 0) * harga;
-  return r.update(data);
+  await r.update(data);
+
+  // Sync ke account lain (tanpa overwrite account)
+  const otherAccount = r.account === 'indomaret' ? 'alfamart' : 'indomaret';
+  const { account, ...syncData } = data;
+  const pair = await StockDistributor.findOne({
+    where: { productId: r.productId, periodDate: r.periodDate, account: otherAccount }
+  });
+  if (pair) await pair.update(syncData);
+
+  return r;
 };
-const deleteStockDistributor = async (id) => StockDistributor.destroy({ where: { id } });
+
+const deleteStockDistributor = async (id) => {
+  const r = await StockDistributor.findByPk(id);
+  if (!r) return 0;
+  const otherAccount = r.account === 'indomaret' ? 'alfamart' : 'indomaret';
+  await StockDistributor.destroy({
+    where: { productId: r.productId, periodDate: r.periodDate, account: otherAccount }
+  });
+  return StockDistributor.destroy({ where: { id } });
+};
 
 // ── FORECAST
 const findAllForecast = async ({ brandId, subBrandId, productId, periodDate, account } = {}) => {
