@@ -9,6 +9,7 @@ const RULES = {
   productId:     v.positiveInt('Product'),
   stockQuantity: v.int('Stock Quantity', 0),
   avgL3m:        v.int('Avg L3M', 0),
+  periodDate:    v.requiredDate('Period Date'),
 };
 const ic = (err) => ({ border: `1px solid ${err ? '#ef4444' : '#e2e8f0'}`, borderRadius: 8, padding: "8px 12px", fontSize: 14, color: "#1e293b", width: "100%", outline: "none", background: "white" });
 const ls = { fontSize: 12, fontWeight: 600, color: "#64748b", display: "block", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" };
@@ -103,8 +104,9 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
           </div>
 
           <div>
-            <label style={ls}>Period Date</label>
-            <input type="date" value={form.periodDate} onChange={e => set('periodDate', e.target.value)} style={ic(false)} />
+            <label style={ls}>Period Date <span style={{color:"#ef4444"}}>*</span></label>
+            <input type="date" value={form.periodDate} onChange={e => set('periodDate', e.target.value)} style={ic(errors.periodDate)} />
+            <Err msg={errors.periodDate} />
           </div>
 
           <div className="flex gap-3 pt-2">

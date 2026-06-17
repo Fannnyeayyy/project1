@@ -30,7 +30,7 @@ function Navbar() {
 
   return (
     <header className="bg-white flex items-center justify-between px-6 h-[58px] flex-shrink-0" style={{ borderBottom: "1px solid #e2e8f0" }}>
-      <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">{pageTitle}</h2>
+      <h2 className="text-[26 px] font-bold text-slate-900 tracking-tight">{pageTitle}</h2>
 
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-3">

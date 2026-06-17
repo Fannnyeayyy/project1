@@ -100,10 +100,6 @@ function User() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
-          <div className="mb-6">
-            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>User Management</h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Kelola akun pengguna dan hak akses</p>
-          </div>
 
           <div className="bg-white rounded-xl flex flex-col flex-1 min-h-0" style={{ border: "1px solid #e2e8f0" }}>
             <SearchBar

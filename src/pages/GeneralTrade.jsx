@@ -118,10 +118,7 @@ export default function GeneralTrade() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
-          <div className="mb-6">
-            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>General Trade</h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Pemeratan distribusi produk per toko</p>
-          </div>
+         
 
           {/* Stat Cards */}
           <div className="grid grid-cols-3 gap-4 mb-5">

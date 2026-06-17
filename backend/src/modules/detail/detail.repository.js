@@ -2,6 +2,7 @@
  * detail.repository.js
  * Layer akses database — semua query support filter 'account'.
  * Stock Distributor: create/update/delete auto-sync kedua account.
+ * Leadtime: auto-add Stock Distributor saat status = 'Delivered'.
  */
 const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
@@ -16,7 +17,41 @@ const getHarga = async (productId) => {
   return p ? parseFloat(p.hargaPerCarton) : 0;
 };
 
-// ── LEADTIME DELIVERY
+// ── HELPER: Auto-add Stock Distributor (kedua account)
+// Kalau produk udah ada → tambah qty, kalau belum → bikin baru
+const autoCreateSD = async (data) => {
+  const harga = await getHarga(data.productId);
+  const qtyAdd = parseInt(data.qtyOrder) || 0;
+
+  for (const acc of ['indomaret', 'alfamart']) {
+    const existing = await StockDistributor.findOne({
+      where: { productId: data.productId, account: acc },
+      order: [['periodDate', 'DESC']],
+    });
+
+    if (existing) {
+      const newQty = (parseInt(existing.stockQuantity) || 0) + qtyAdd;
+      await existing.update({
+        stockQuantity: newQty,
+        totalValue: newQty * harga,
+        lastUpdated: new Date(),
+      });
+    } else {
+      await StockDistributor.create({
+        brandId: data.brandId,
+        subBrandId: data.subBrandId,
+        productId: data.productId,
+        stockQuantity: qtyAdd,
+        avgL3m: 0,
+        totalValue: qtyAdd * harga,
+        periodDate: data.eta || new Date().toISOString().split('T')[0],
+        account: acc,
+      });
+    }
+  }
+};
+
+// ── LEADTIME DELIVERY (auto-add SD on Delivered)
 const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
@@ -24,8 +59,24 @@ const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   if (account)    where.account    = account;
   return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
 };
-const createLeadtime = async (data) => LeadtimeDelivery.create(data);
-const updateLeadtime = async (id, data) => { const r = await LeadtimeDelivery.findByPk(id); return r ? r.update(data) : null; };
+
+const createLeadtime = async (data) => {
+  const record = await LeadtimeDelivery.create(data);
+  if (data.status === 'Delivered') await autoCreateSD(data);
+  return record;
+};
+
+const updateLeadtime = async (id, data) => {
+  const r = await LeadtimeDelivery.findByPk(id);
+  if (!r) return null;
+  const wasBefore = r.status;
+  await r.update(data);
+  if (data.status === 'Delivered' && wasBefore !== 'Delivered') {
+    await autoCreateSD({ ...r.toJSON(), ...data });
+  }
+  return r;
+};
+
 const deleteLeadtime = async (id) => LeadtimeDelivery.destroy({ where: { id } });
 
 // ── STOCK INDOMARET

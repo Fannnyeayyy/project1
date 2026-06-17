@@ -131,11 +131,6 @@ function MasterTable() {
         <Navbar />
 
         <main className="flex-1 overflow-y-auto px-7 py-6">
-          {/* Page Header */}
-          <div className="mb-6">
-            <h1 className="text-[22px] font-bold tracking-tight" style={{ color: "#1e293b" }}>Master Table</h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>Kelola data Brand, Sub Brand, dan Product</p>
-          </div>
 
           <div className="flex flex-col gap-6">
             {/* Brand Section */}
