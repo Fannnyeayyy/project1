@@ -10,9 +10,9 @@ import FormSubBrand from "../models/FormSubBrand";
 import FormProduct from "../models/FormProduct";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import Toast from "../components/Toast";
-import axios from "axios";
+import api from "../services/api";
 import { ambilSemuaSubBrands, tambahSubBrand, editSubBrand, hapusSubBrand } from "../services/subBrandService";
-import { ambilSemuaProducts, tambahProduct, editProduct, hapusProduct } from "../services/ProductService";
+import { ambilSemuaProducts, tambahProduct, editProduct, hapusProduct } from "../services/productService";
 
 function MasterTable() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -38,11 +38,8 @@ function MasterTable() {
 
   const getBrand = async () => {
     try {
-      const token = localStorage.getItem("token");
-      if (!token) { navigate("/login"); return; }
-      const res = await axios.get("http://localhost:3000/api/master-table/", {
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      });
+      if (!localStorage.getItem("token")) { navigate("/login"); return; }
+      const res = await api.get("/master-table/");
       setBrand(res.data);
     } catch (error) {
       console.error("Error fetching brands:", error);

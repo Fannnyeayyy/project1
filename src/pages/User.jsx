@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 import FormTambahUser from "../models/FormTambahUser";
-import FormEditUser from "../models/Formedituser";
+import FormEditUser from "../models/FormEditUser";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import Toast from "../components/Toast";
 import UserTable from "../components/user/UserTable";

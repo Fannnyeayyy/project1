@@ -11,7 +11,7 @@ import {
   getCoverageStatus, tambahStore, hapusStore,
   tambahCoverageProduct, hapusCoverageProduct, updateStatus
 } from "../services/coverageService";
-import axios from "axios";
+import api from "../services/api";
 
 const CHANNEL = "MT";
 
@@ -43,20 +43,26 @@ export default function ModernTrade() {
 
   const fetchAll = async () => {
     setLoading(true);
-    const h = { Authorization: `Bearer ${localStorage.getItem("token")}` };
-    const [statusRes, prodRes, sbRes] = await Promise.all([
-      getCoverageStatus(CHANNEL),
-      axios.get("http://localhost:3000/api/master-table/product/list", { headers: h }).catch(() => ({ data: [] })),
-      axios.get("http://localhost:3000/api/master-table/sub-brand/list", { headers: h }).catch(() => ({ data: [] })),
-    ]);
-    if (statusRes.success) {
-      setStores(statusRes.data.stores || []);
-      setCoverageProducts(statusRes.data.coverageProducts || []);
-      setStatuses(statusRes.data.statuses || []);
+    try {
+      const [statusRes, prodRes, sbRes] = await Promise.all([
+        getCoverageStatus(CHANNEL),
+        api.get("/master-table/product/list").catch(() => ({ data: [] })),
+        api.get("/master-table/sub-brand/list").catch(() => ({ data: [] })),
+      ]);
+      if (statusRes?.success) {
+        setStores(statusRes.data.stores || []);
+        setCoverageProducts(statusRes.data.coverageProducts || []);
+        setStatuses(statusRes.data.statuses || []);
+      } else {
+        showToast("error", statusRes?.message || "Gagal memuat data coverage");
+      }
+      setMasterProducts(prodRes.data || []);
+      setSubBrands(sbRes.data || []);
+    } catch (e) {
+      showToast("error", "Gagal memuat data. Periksa koneksi ke server.");
+    } finally {
+      setLoading(false);
     }
-    setMasterProducts(prodRes.data || []);
-    setSubBrands(sbRes.data || []);
-    setLoading(false);
   };
 
   const statusMap = useMemo(() => {
@@ -67,11 +73,22 @@ export default function ModernTrade() {
 
   const isFulfilled = (storeId, cpId) => statusMap[`${storeId}-${cpId}`] || false;
 
+  // Optimistic update: centang langsung berubah di layar, baru dikirim ke server.
+  // Kalau server gagal, status dikembalikan seperti semula.
   const toggleStatus = async (storeId, cpId) => {
     if (!isAdmin) return;
-    const res = await updateStatus({ storeId, coverageProductId: cpId, fulfilled: !isFulfilled(storeId, cpId) });
-    if (res.success) fetchAll();
-    else showToast("error", res.message);
+    const next = !isFulfilled(storeId, cpId);
+    const prevStatuses = statuses;
+    const exists = statuses.some(s => s.storeId === storeId && s.coverageProductId === cpId);
+    setStatuses(exists
+      ? statuses.map(s => (s.storeId === storeId && s.coverageProductId === cpId ? { ...s, fulfilled: next } : s))
+      : [...statuses, { storeId, coverageProductId: cpId, fulfilled: next }]);
+
+    const res = await updateStatus({ storeId, coverageProductId: cpId, fulfilled: next });
+    if (!res?.success) {
+      setStatuses(prevStatuses);
+      showToast("error", res?.message || "Gagal mengubah status");
+    }
   };
 
   const totalProducts = coverageProducts.length;
@@ -86,8 +103,6 @@ export default function ModernTrade() {
     });
   }, [stores, coverageProducts, statuses]);
 
-  // Per-product total fulfilled across stores
-  const getProductTotal = (cpId) => stores.filter(st => isFulfilled(st.id, cpId)).length;
 
   const avgFulfillment = useMemo(() => {
     if (!totalStores || !totalProducts) return 0;
@@ -278,12 +293,12 @@ export default function ModernTrade() {
                 <table className="w-full text-sm" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
                   <thead>
                     <tr>
-                      <th className="text-left px-4 py-3 font-semibold sticky left-0 top-0 z-30"
+                      <th className="text-left px-4 py-3 font-bold sticky left-0 top-0 z-30"
                         style={{ ...thBase, minWidth: 220 }}>
                         Nama Barang
                       </th>
                       {stores.map(st => (
-                        <th key={st.id} className="text-center px-3 py-3 font-medium sticky top-0 z-20"
+                        <th key={st.id} className="text-center px-3 py-3 font-bold sticky top-0 z-20"
                           style={{ ...thBase, minWidth: 110 }}>
                           <div className="flex flex-col items-center gap-1">
                             <span className="text-xs">{st.name}</span>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router";
-import axios from "axios";
+import api from "../services/api";
 import { CalendarDays } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -10,7 +10,6 @@ import CoverageOverview from "../components/dashboard/CoverageOverview";
 import ForecastCard from "../components/dashboard/ForecastCard";
 import BrandPerformanceCard from "../components/dashboard/BrandPerformanceCard";
 
-const BASE = "http://localhost:3000/api";
 
 export const fmtM = (n) => {
   const num = Number(n || 0);
@@ -65,26 +64,25 @@ export default function Dashboard() {
 
   const fetchAll = async (token) => {
     setLoading(true);
-    const h = { Authorization: `Bearer ${token}` };
     try {
       const [bRes, pRes, sbRes, fcRes, ltRes, slRes] = await Promise.all([
-        axios
-          .get(`${BASE}/master-table/`, { headers: h })
+        api
+          .get(`/master-table/`)
           .catch(() => ({ data: [] })),
-        axios
-          .get(`${BASE}/master-table/product/list`, { headers: h })
+        api
+          .get(`/master-table/product/list`)
           .catch(() => ({ data: [] })),
-        axios
-          .get(`${BASE}/master-table/sub-brand/list`, { headers: h })
+        api
+          .get(`/master-table/sub-brand/list`)
           .catch(() => ({ data: [] })),
-        axios
-          .get(`${BASE}/detail/forecast`, { headers: h })
+        api
+          .get(`/detail/forecast`)
           .catch(() => ({ data: { data: [] } })),
-        axios
-          .get(`${BASE}/detail/leadtime`, { headers: h })
+        api
+          .get(`/detail/leadtime`)
           .catch(() => ({ data: { data: [] } })),
-        axios
-          .get(`${BASE}/detail/service-level`, { headers: h })
+        api
+          .get(`/detail/service-level`)
           .catch(() => ({ data: { data: [] } })),
       ]);
 

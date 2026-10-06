@@ -32,8 +32,9 @@ createRoot(document.getElementById("root")).render(
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/detail" element={<Navigate to="/detail/key-account/indomaret" replace />} />
           <Route path="/detail/key-account" element={<Navigate to="/detail/key-account/indomaret" replace />} />
-          <Route path="/detail/key-account/indomaret" element={<Detail account="indomaret" />} />
-          <Route path="/detail/key-account/alfamart" element={<Detail account="alfamart" />} />
+          {/* key beda per account supaya state (filter, tab aktif) direset saat pindah halaman */}
+          <Route path="/detail/key-account/indomaret" element={<Detail key="indomaret" account="indomaret" />} />
+          <Route path="/detail/key-account/alfamart" element={<Detail key="alfamart" account="alfamart" />} />
           <Route path="/detail/modern-trade" element={<ModernTrade />} />
           <Route path="/detail/general-trade" element={<GeneralTrade />} />
         </Route>

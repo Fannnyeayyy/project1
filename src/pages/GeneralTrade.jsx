@@ -11,7 +11,7 @@ import {
   getCoverageStatus, tambahStore, hapusStore,
   tambahCoverageProduct, hapusCoverageProduct, updateStatus
 } from "../services/coverageService";
-import axios from "axios";
+import api from "../services/api";
 
 const CHANNEL = "GT";
 
@@ -41,18 +41,24 @@ export default function GeneralTrade() {
 
   const fetchAll = async () => {
     setLoading(true);
-    const h = { Authorization: `Bearer ${localStorage.getItem("token")}` };
-    const [statusRes, prodRes] = await Promise.all([
-      getCoverageStatus(CHANNEL),
-      axios.get("http://localhost:3000/api/master-table/product/list", { headers: h }).catch(() => ({ data: [] })),
-    ]);
-    if (statusRes.success) {
-      setStores(statusRes.data.stores || []);
-      setCoverageProducts(statusRes.data.coverageProducts || []);
-      setStatuses(statusRes.data.statuses || []);
+    try {
+      const [statusRes, prodRes] = await Promise.all([
+        getCoverageStatus(CHANNEL),
+        api.get("/master-table/product/list").catch(() => ({ data: [] })),
+      ]);
+      if (statusRes?.success) {
+        setStores(statusRes.data.stores || []);
+        setCoverageProducts(statusRes.data.coverageProducts || []);
+        setStatuses(statusRes.data.statuses || []);
+      } else {
+        showToast("error", statusRes?.message || "Gagal memuat data coverage");
+      }
+      setMasterProducts(prodRes.data || []);
+    } catch (e) {
+      showToast("error", "Gagal memuat data. Periksa koneksi ke server.");
+    } finally {
+      setLoading(false);
     }
-    setMasterProducts(prodRes.data || []);
-    setLoading(false);
   };
 
   const statusMap = useMemo(() => {
@@ -63,11 +69,22 @@ export default function GeneralTrade() {
 
   const isFulfilled = (storeId, cpId) => statusMap[`${storeId}-${cpId}`] || false;
 
+  // Optimistic update: centang langsung berubah di layar, baru dikirim ke server.
+  // Kalau server gagal, status dikembalikan seperti semula.
   const toggleStatus = async (storeId, cpId) => {
     if (!isAdmin) return;
-    const res = await updateStatus({ storeId, coverageProductId: cpId, fulfilled: !isFulfilled(storeId, cpId) });
-    if (res.success) fetchAll();
-    else showToast("error", res.message);
+    const next = !isFulfilled(storeId, cpId);
+    const prevStatuses = statuses;
+    const exists = statuses.some(s => s.storeId === storeId && s.coverageProductId === cpId);
+    setStatuses(exists
+      ? statuses.map(s => (s.storeId === storeId && s.coverageProductId === cpId ? { ...s, fulfilled: next } : s))
+      : [...statuses, { storeId, coverageProductId: cpId, fulfilled: next }]);
+
+    const res = await updateStatus({ storeId, coverageProductId: cpId, fulfilled: next });
+    if (!res?.success) {
+      setStatuses(prevStatuses);
+      showToast("error", res?.message || "Gagal mengubah status");
+    }
   };
 
   const totalProducts = coverageProducts.length;

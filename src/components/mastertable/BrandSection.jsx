@@ -1,11 +1,10 @@
 import React, { useState } from "react";
 import { Plus, Edit, Trash2 } from "lucide-react";
-import FormTambahBrand from "../../models/Formtambahbrand";
+import FormTambahBrand from "../../models/FormTambahBrand";
 import DeleteConfirmation from "../DeleteConfirmation";
 import Toast from "../Toast";
-import axios from "axios";
+import api from "../../services/api";
 
-const BASE = "http://localhost:3000/api/master-table";
 
 function BrandSection({ dataBrand, call }) {
   const [isModalOpen, setIsModalOpen]       = useState(false);
@@ -23,14 +22,12 @@ function BrandSection({ dataBrand, call }) {
 
   // ← Terima (data, id) dari FormTambahBrand — bukan event
   const handleSubmit = async (data, id) => {
-    const token = localStorage.getItem("token");
-    const headers = { Authorization: `Bearer ${token}` };
     try {
       if (id) {
-        await axios.put(`${BASE}/${id}`, data, { headers });
+        await api.put(`/master-table/${id}`, data);
         showToast("success", "Brand berhasil diupdate");
       } else {
-        await axios.post(`${BASE}/`, data, { headers });
+        await api.post(`/master-table/`, data);
         showToast("success", "Brand berhasil ditambahkan");
       }
       call();
@@ -43,9 +40,8 @@ function BrandSection({ dataBrand, call }) {
   const openDeleteModal  = (id) => { setBrandToDelete(id); setDeleteModalOpen(true); };
   const closeDeleteModal = ()   => { setDeleteModalOpen(false); setBrandToDelete(null); };
   const confirmDelete    = async () => {
-    const token = localStorage.getItem("token");
     try {
-      await axios.delete(`${BASE}/${brandToDelete}`, { headers: { Authorization: `Bearer ${token}` } });
+      await api.delete(`/master-table/${brandToDelete}`);
       showToast("success", "Brand berhasil dihapus");
       call();
       closeDeleteModal();

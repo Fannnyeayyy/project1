@@ -45,7 +45,7 @@ import {
   editForecast,
   hapusForecast,
 } from "../services/detailService";
-import axios from "axios";
+import api from "../services/api";
 
 const MONTHS_ID = [
   "Januari",
@@ -378,7 +378,6 @@ function DataTable({
 }
 
 function Detail({ account = "indomaret" }) {
-  const accountLabel = account === "indomaret" ? "Indomaret" : "Alfamart";
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState("leadtime");
   const navigate = useNavigate();
@@ -440,21 +439,16 @@ function Detail({ account = "indomaret" }) {
       navigate("/login");
       return;
     }
-    const h = { Authorization: `Bearer ${token}` };
-    axios
-      .get("http://localhost:3000/api/master-table/", { headers: h })
+    api
+      .get("/master-table/")
       .then((r) => setBrands(r.data))
       .catch(() => {});
-    axios
-      .get("http://localhost:3000/api/master-table/sub-brand/list", {
-        headers: h,
-      })
+    api
+      .get("/master-table/sub-brand/list")
       .then((r) => setSubBrands(r.data))
       .catch(() => {});
-    axios
-      .get("http://localhost:3000/api/master-table/product/list", {
-        headers: h,
-      })
+    api
+      .get("/master-table/product/list")
       .then((r) => setProducts(r.data))
       .catch(() => {});
   }, []);
@@ -465,6 +459,7 @@ function Detail({ account = "indomaret" }) {
 
   const fetchAll = async () => {
     setLoading(true);
+    try {
     const filters = { account };
     if (filterBrand) filters.brandId = filterBrand;
     if (filterSubBrand) filters.subBrandId = filterSubBrand;
@@ -521,7 +516,11 @@ function Detail({ account = "indomaret" }) {
         (a, b) => a - b,
       ),
     );
-    setLoading(false);
+    } catch (e) {
+      showToast("error", "Gagal memuat data. Periksa koneksi ke server.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const filteredSubBrands = filterBrand
@@ -802,101 +801,6 @@ function Detail({ account = "indomaret" }) {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
-          {/* Filter bar */}
-          <div
-            className="bg-white rounded-xl px-6 py-4 mb-5 flex items-center gap-3 flex-wrap"
-            style={{ border: "1px solid #e2e8f0" }}
-          >
-            <span
-              className="text-xs font-bold uppercase tracking-widest"
-              style={{ color: "#94a3b8" }}
-            >
-              Filter
-            </span>
-            <select
-              value={filterBrand}
-              onChange={(e) => {
-                setFilterBrand(e.target.value);
-                setFilterSubBrand("");
-              }}
-              className="text-sm px-3 py-2 rounded-lg outline-none"
-              style={{
-                border: "1px solid #e2e8f0",
-                color: "#1e293b",
-                minWidth: 150,
-              }}
-            >
-              <option value="">All Brands</option>
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filterSubBrand}
-              onChange={(e) => setFilterSubBrand(e.target.value)}
-              className="text-sm px-3 py-2 rounded-lg outline-none"
-              style={{
-                border: "1px solid #e2e8f0",
-                color: "#1e293b",
-                minWidth: 150,
-              }}
-            >
-              <option value="">All Sub Brands</option>
-              {filteredSubBrands.map((sb) => (
-                <option key={sb.id} value={sb.id}>
-                  {sb.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filterMonth}
-              onChange={(e) => setFilterMonth(e.target.value)}
-              className="text-sm px-3 py-2 rounded-lg outline-none"
-              style={{
-                border: "1px solid #e2e8f0",
-                color: "#1e293b",
-                minWidth: 130,
-              }}
-            >
-              <option value="">All Months</option>
-              {availableMonths.map((m) => (
-                <option key={m} value={m}>
-                  {MONTHS_ID[m - 1]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filterYear}
-              onChange={(e) => setFilterYear(e.target.value)}
-              className="text-sm px-3 py-2 rounded-lg outline-none"
-              style={{
-                border: "1px solid #e2e8f0",
-                color: "#1e293b",
-                minWidth: 110,
-              }}
-            >
-              <option value="">All Years</option>
-              {availableYears.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={resetFilter}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg"
-              style={{
-                background: "#f1f5f9",
-                color: "#64748b",
-                border: "1px solid #e2e8f0",
-              }}
-            >
-              <RefreshCw size={12} /> Reset
-            </button>
-          </div>
-
           {/* Summary Cards */}
           <div className="grid grid-cols-5 gap-4 mb-5">
             {tabs.map((tab) => {
@@ -964,21 +868,33 @@ function Detail({ account = "indomaret" }) {
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="flex gap-1.5">
-                  {tabs.map((tab) => (
-                    <button
-                      key={tab.key}
-                      onClick={() => setActiveTab(tab.key)}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
-                      style={{
-                        background:
-                          activeTab === tab.key ? tab.color : "#f1f5f9",
-                        color: activeTab === tab.key ? "white" : "#64748b",
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                {/* Filter (dipindah dari atas) */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select value={filterBrand} onChange={(e) => { setFilterBrand(e.target.value); setFilterSubBrand(""); }}
+                    className="text-xs px-3 py-1.5 rounded-lg outline-none" style={{ border: "1px solid #e2e8f0", color: "#1e293b", minWidth: 130 }}>
+                    <option value="">All Brands</option>
+                    {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                  <select value={filterSubBrand} onChange={(e) => setFilterSubBrand(e.target.value)}
+                    className="text-xs px-3 py-1.5 rounded-lg outline-none" style={{ border: "1px solid #e2e8f0", color: "#1e293b", minWidth: 130 }}>
+                    <option value="">All Sub Brands</option>
+                    {filteredSubBrands.map((sb) => <option key={sb.id} value={sb.id}>{sb.name}</option>)}
+                  </select>
+                  <select value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)}
+                    className="text-xs px-3 py-1.5 rounded-lg outline-none" style={{ border: "1px solid #e2e8f0", color: "#1e293b", minWidth: 120 }}>
+                    <option value="">All Months</option>
+                    {availableMonths.map((m) => <option key={m} value={m}>{MONTHS_ID[m - 1]}</option>)}
+                  </select>
+                  <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}
+                    className="text-xs px-3 py-1.5 rounded-lg outline-none" style={{ border: "1px solid #e2e8f0", color: "#1e293b", minWidth: 100 }}>
+                    <option value="">All Years</option>
+                    {availableYears.map((y) => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                  <button onClick={resetFilter}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg"
+                    style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>
+                    <RefreshCw size={12} /> Reset
+                  </button>
                 </div>
                 {isAdmin && (
                   <button
