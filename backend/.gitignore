@@ -1,0 +1,8 @@
+   # Dependencies
+   node_modules
+
+   # Environment (berisi JWT_SECRET, jangan di-upload)
+   .env
+
+   # Logs
+   *.log
