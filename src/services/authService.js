@@ -1,37 +1,133 @@
-import { API_ENDPOINTS } from "../constants/apiConfig";
-import { STORAGE_KEYS } from "../constants/appConstants";
+import { API_URL } from "../constants/apiConfig";
 
-// Login
-export const login = async (username, password) => {
+const BASE_URL = `${API_URL}/auth`;
+
+const getToken = () => {
+  return localStorage.getItem("token");
+};
+
+const headers = () => ({
+  "Content-Type": "application/json",
+  "Authorization": "Bearer " + getToken()
+});
+
+// ========== GET ALL USERS ==========
+
+export const ambilSemuaUsers = async () => {
   try {
-    const response = await fetch(API_ENDPOINTS.LOGIN, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ username, password }),
+    const res = await fetch(BASE_URL, {
+      method: "GET",
+      headers: headers()
     });
-    const data = await response.json();
-    return { success: response.ok, data };
+
+    if (!res.ok) throw new Error("Gagal mengambil users");
+
+    const data = await res.json();
+
+    return {
+      success: true,
+      data: data
+    };
+
   } catch (error) {
-    console.error("Login error:", error);
-    throw error;
+    return {
+      success: false,
+      message: error.message
+    };
   }
 };
 
-// Logout
-export const logout = () => {
-  localStorage.removeItem(STORAGE_KEYS.TOKEN);
-  localStorage.removeItem(STORAGE_KEYS.USER);
+// ========== TAMBAH USER (REGISTER) ==========
+
+export const tambahUser = async (userData) => {
+  try {
+    const response = await fetch(`${BASE_URL}/register`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify(userData),
+    });
+    
+    const data = await response.json();
+    
+    if (response.ok) {
+      return {
+        success: true,
+        message: data.message || "User berhasil ditambahkan"
+      };
+    } else {
+      return {
+        success: false,
+        message: data.message || "Gagal menambahkan user"
+      };
+    }
+  } catch (error) {
+    console.error("Error adding user:", error);
+    return {
+      success: false,
+      message: error.message || "Terjadi kesalahan"
+    };
+  }
 };
 
-// Check if user is authenticated
-export const isAuthenticated = () => {
-  return !!localStorage.getItem(STORAGE_KEYS.TOKEN);
+// ========== EDIT USER ==========
+
+export const editUser = async (userId, userData) => {
+  try {
+    const response = await fetch(`${BASE_URL}/${userId}`, {
+      method: "PUT",
+      headers: headers(),
+      body: JSON.stringify(userData),
+    });
+    
+    const data = await response.json();
+    
+    if (response.ok) {
+      return {
+        success: true,
+        message: data.message || "User berhasil diupdate"
+      };
+    } else {
+      return {
+        success: false,
+        message: data.message || "Gagal mengupdate user"
+      };
+    }
+  } catch (error) {
+    console.error("Error editing user:", error);
+    return {
+      success: false,
+      message: error.message || "Terjadi kesalahan"
+    };
+  }
 };
 
-// Get current user
-export const getCurrentUser = () => {
-  const userStr = localStorage.getItem(STORAGE_KEYS.USER);
-  return userStr ? JSON.parse(userStr) : null;
+// ========== HAPUS USER ==========
+
+export const hapusUser = async (userId) => {
+  try {
+    const response = await fetch(`${BASE_URL}/${userId}`, {
+      method: "DELETE",
+      headers: headers()
+    });
+    
+    const data = await response.json();
+    
+    if (response.ok) {
+      return {
+        success: true,
+        message: "User berhasil dihapus"
+      };
+    } else {
+      return {
+        success: false,
+        message: data.message || "Gagal menghapus user"
+      };
+    }
+  } catch (error) {
+    console.error("Error deleting user:", error);
+    return {
+      success: false,
+      message: error.message || "Terjadi kesalahan"
+    };
+  }
 };

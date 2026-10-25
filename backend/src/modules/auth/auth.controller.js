@@ -13,7 +13,6 @@ const register = async (req, res) => {
 const login = async (req, res) => {
   try {
     const { username, password } = req.body;
-    console.log(username, password);
     const result = await service.login(username, password);
     
     res.status(200).json({
