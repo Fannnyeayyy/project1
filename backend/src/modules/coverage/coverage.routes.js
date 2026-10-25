@@ -18,7 +18,7 @@ router.delete('/product/:id', auth, admin, ctrl.hapusCoverageProduct);
 
 // STATUS
 router.get  ('/status/:type', auth,        ctrl.getStatus);
-router.put  ('/status',       auth, admin, ctrl.updateStatus);
-router.put  ('/status/bulk',  auth, admin, ctrl.bulkUpdateStatus);
+router.put  ('/status',       auth, admin, validate(rules.coverageStatus),     ctrl.updateStatus);
+router.put  ('/status/bulk',  auth, admin, validate(rules.coverageStatusBulk), ctrl.bulkUpdateStatus);
 
 module.exports = router;

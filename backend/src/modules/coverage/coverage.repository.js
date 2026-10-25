@@ -59,6 +59,12 @@ const findAllStatus = async (type) => {
 };
 
 const upsertStatus = async (storeId, coverageProductId, fulfilled) => {
+  // Pastikan toko dan produk ada, dan tipenya sama (MT dengan MT, GT dengan GT)
+  const [store, cp] = await Promise.all([Store.findByPk(storeId), CoverageProduct.findByPk(coverageProductId)]);
+  if (!store) throw new Error('Toko tidak ditemukan');
+  if (!cp) throw new Error('Produk coverage tidak ditemukan');
+  if (store.type !== cp.type) throw new Error(`Toko ${store.type} tidak bisa diberi status produk ${cp.type}`);
+
   const [record] = await StoreProductStatus.findOrCreate({
     where: { storeId, coverageProductId },
     defaults: { fulfilled }

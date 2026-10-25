@@ -34,6 +34,12 @@ const r = {
   maxRef:       (label, ref, refLabel) => (v, body) => (parseInt(v)||0) > (parseInt(body[ref])||0) ? `${label} tidak boleh > ${refLabel}` : null,
   optionalEnum: (label, opts) => (v) => v && !opts.includes(v) ? `${label} harus salah satu: ${opts.join(', ')}` : null,
   optionalMinLength: (label, min) => (v) => v && String(v).length < min ? `${label} min ${min} karakter` : null,
+  boolean:      (label) => (v) => typeof v !== 'boolean' ? `${label} harus true atau false` : null,
+  statusList:   () => (v) => {
+    if (!Array.isArray(v) || v.length === 0) return 'Updates harus berupa daftar dan tidak boleh kosong';
+    const valid = v.every((u) => parseInt(u?.storeId) > 0 && parseInt(u?.coverageProductId) > 0 && typeof u?.fulfilled === 'boolean');
+    return valid ? null : 'Setiap item updates wajib berisi storeId, coverageProductId, dan fulfilled (true/false)';
+  },
   etaAfterFactory: () => (v, body) => body.tanggalKeluarPabrik && v && new Date(v) < new Date(body.tanggalKeluarPabrik) ? 'ETA tidak boleh sebelum Tgl Keluar Pabrik' : null,
 };
 
@@ -51,6 +57,8 @@ const rules = {
   forecast:         { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], week1: [r.required('Week 1'), r.decimal('Week 1',0)], week2: [r.required('Week 2'), r.decimal('Week 2',0)], week3: [r.required('Week 3'), r.decimal('Week 3',0)], week4: [r.required('Week 4'), r.decimal('Week 4',0)], periodDate: [r.requiredDate('Period Date')], account: [r.optionalEnum('Account', ACCOUNTS)] },
   store:            { name: [r.required('Nama toko'), r.maxLength('Nama toko',150)], type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])] },
   coverageProduct:  { type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])], productId: [r.required('Product'), r.positiveInt('Product ID')] },
+  coverageStatus:   { storeId: [r.required('Toko'), r.positiveInt('Store ID')], coverageProductId: [r.required('Produk'), r.positiveInt('Coverage Product ID')], fulfilled: [r.boolean('Status')] },
+  coverageStatusBulk: { updates: [r.statusList()] },
 };
 
 module.exports = { validate, rules };

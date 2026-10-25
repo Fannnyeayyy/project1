@@ -1,6 +1,11 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, LayoutDashboard, ScrollText } from "lucide-react";
+import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck } from "lucide-react";
+
+// Identitas aplikasi — ubah di sini kalau ingin ganti nama
+const APP_NAME    = "DistriTrack";
+const COMPANY     = "PT Tiga Mutiara Prima";
+const APP_VERSION = "v1.0";
 
 const DETAIL_SUBS = [
   {
@@ -10,7 +15,7 @@ const DETAIL_SUBS = [
       { name: "Alfamart",  path: "/detail/key-account/alfamart" },
     ]
   },
-  { name: "Modern Trade", path: "/detail/modern-trade" },
+  { name: "Modern Trade",             path: "/detail/modern-trade" },
   { name: "General Trade",            path: "/detail/general-trade" },
 ];
 
@@ -31,7 +36,6 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
     { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
     { name: "Master Table",  path: "/master-table",  icon: Table2,     section: "Admin" },
     { name: "User",          path: "/user",          icon: User,       section: "Admin" },
-    //{ name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },
   ];
 
   const menuItems = isAdmin ? allMenuItems : allMenuItems.filter(m => m.section !== "Admin");
@@ -47,12 +51,12 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
       {/* Logo */}
       <div className="flex items-center gap-3 px-4 h-[58px] flex-shrink-0" style={{ borderBottom: "1px solid #273549" }}>
         <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(135deg, #2563eb, #60a5fa)" }}>
-          <LayoutDashboard size={16} color="white" />
+          <Truck size={16} color="white" />
         </div>
         {sidebarOpen && (
           <div>
-            <div className="text-sm font-bold text-white leading-tight">Supply Chain</div>
-            <div className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "#475569" }}>Management</div>
+            <div className="text-sm font-bold text-white leading-tight">{APP_NAME}</div>
+            <div className="text-[11px] font-medium" style={{ color: "#94a3b8" }}>{COMPANY}</div>
           </div>
         )}
       </div>
@@ -198,6 +202,11 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
 
       {/* Collapse */}
       <div className="p-3" style={{ borderTop: "1px solid #273549" }}>
+        {sidebarOpen && (
+          <p className="text-[10px] px-3 pb-2" style={{ color: "#475569" }}>
+            {APP_NAME} {APP_VERSION} · © {new Date().getFullYear()}
+          </p>
+        )}
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className={`w-full flex items-center rounded-lg py-2 transition-all duration-150 ${sidebarOpen ? "gap-2 px-3" : "justify-center px-0"}`}
