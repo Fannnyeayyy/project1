@@ -5,7 +5,7 @@ const PAGE_TITLES = {
   "/dashboard": "Dashboard",
   "/detail/key-account/indomaret": "Key Account — Indomaret",
   "/detail/key-account/alfamart": "Key Account — Alfamart",
-  "/detail/modern-trade": "Modern Trade Independent",
+  "/detail/modern-trade": "Modern Trade",
   "/detail/general-trade": "General Trade",
   "/master-table": "Master Table",
   "/user": "User Management",
