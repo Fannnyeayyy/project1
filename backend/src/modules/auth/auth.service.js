@@ -33,16 +33,42 @@ const getUserById = async (id) => {
   if (!user) throw new Error('User not found');
   return user;
 };
-const deleteUser = async (id) => {
+// currentUserId = id admin yang sedang login (dari token)
+const deleteUser = async (id, currentUserId) => {
   const user = await repo.findById(id);
   if (!user) throw new Error('User not found');
+
+  if (Number(id) === Number(currentUserId)) {
+    throw new Error('Tidak bisa menghapus akun sendiri');
+  }
+  if (user.role === 'admin' && (await repo.countAdmins()) <= 1) {
+    throw new Error('Tidak bisa menghapus admin terakhir');
+  }
+
   await repo.deleteUser(id);
   return { message: 'User deleted successfully' };
 };
-const updateUser = async (id, username, password, role) => {
-  const user = await repo.updateUser(id, username, password, role);
+
+const updateUser = async (id, username, password, role, currentUserId) => {
+  const user = await repo.findById(id);
   if (!user) throw new Error('User not found');
-  return user;
+
+  // Username harus unik
+  if (username && username !== user.username) {
+    const exist = await repo.findByUsername(username);
+    if (exist) throw new Error('Username sudah dipakai');
+  }
+
+  // Cegah admin kehilangan akses
+  const turunJadiUser = user.role === 'admin' && role && role !== 'admin';
+  if (turunJadiUser && Number(id) === Number(currentUserId)) {
+    throw new Error('Tidak bisa mengubah role akun sendiri');
+  }
+  if (turunJadiUser && (await repo.countAdmins()) <= 1) {
+    throw new Error('Minimal harus ada satu admin');
+  }
+
+  return await repo.updateUser(id, username, password, role);
 };
 
 module.exports = { register, login, getAllUsers, getUserById, deleteUser, updateUser };

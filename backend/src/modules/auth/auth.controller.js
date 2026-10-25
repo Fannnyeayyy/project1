@@ -45,7 +45,7 @@ const getUserById = async (req, res) => {
 
 const deleteUser = async (req, res) => {
   try {
-    await service.deleteUser(req.params.id);
+    await service.deleteUser(req.params.id, req.user.id);
     res.json({ message: 'User deleted successfully' });
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -55,7 +55,7 @@ const deleteUser = async (req, res) => {
 const updateUser = async (req, res) => {
   try {
     const { username, password, role } = req.body;
-    const user = await service.updateUser(req.params.id, username, password, role);
+    const user = await service.updateUser(req.params.id, username, password, role, req.user.id);
     res.json({ message: 'User updated successfully', user });
   } catch (err) {
     res.status(400).json({ message: err.message });

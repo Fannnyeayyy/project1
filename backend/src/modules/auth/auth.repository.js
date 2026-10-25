@@ -25,6 +25,10 @@ const findById = async (id) => {
   return await User.findByPk(id, { attributes: ['id', 'username', 'role', 'createdAt'] });
 };
 
+const countAdmins = async () => {
+  return await User.count({ where: { role: 'admin' } });
+};
+
 const deleteUser = async (id) => {
   return await User.destroy({ where: { id } });
 };
@@ -47,6 +51,7 @@ const updateUser = async (id, username, password, role) => {
 };
 
 module.exports = {
+  countAdmins,
   findByUsername,
   createUser,
   verifyPassword,
