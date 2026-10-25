@@ -10,7 +10,7 @@ const DETAIL_SUBS = [
       { name: "Alfamart",  path: "/detail/key-account/alfamart" },
     ]
   },
-  { name: "Modern Trade Independent", path: "/detail/modern-trade" },
+  { name: "Modern Trade", path: "/detail/modern-trade" },
   { name: "General Trade",            path: "/detail/general-trade" },
 ];
 
