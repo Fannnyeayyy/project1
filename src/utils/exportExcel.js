@@ -7,7 +7,7 @@
 import * as XLSX from "xlsx";
 
 // Ambil teks dari hasil render (string, angka, atau elemen React)
-const toText = (node) => {
+export const toText = (node) => {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(toText).join("");

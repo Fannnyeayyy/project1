@@ -24,13 +24,14 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => r.product?.name ?? "—",
     },
-    { key: "qtyOrder", label: "Qty Order (Karton)" },
+    { key: "qtyOrder", sortable: true, label: "Qty Order (Karton)" },
     {
       key: "tanggalKeluarPabrik",
+      sortable: true,
       label: "Factory Release Date",
       render: (v) => v ?? "—",
     },
-    { key: "eta", label: "ETA" },
+    { key: "eta", sortable: true, label: "ETA" },
     {
       key: "status",
       label: "Status",
@@ -55,10 +56,10 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => r.product?.name ?? "—",
     },
-    { key: "stockQuantity", label: "Stock Qty" },
-    { key: "avgL3m", label: "Avg L3M" },
-    { key: "totalValue", label: "Total Value", render: (v) => fmtRp(v) },
-    { key: "periodDate", label: "Period" },
+    { key: "stockQuantity", sortable: true, label: "Stock Qty" },
+    { key: "avgL3m", sortable: true, label: "Avg L3M" },
+    { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
+    { key: "periodDate", sortable: true, label: "Period" },
   ],
   stock_delivery: [
     { key: "id", label: "ID" },
@@ -77,8 +78,8 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => r.product?.name ?? "—",
     },
-    { key: "avgL3m", label: "Qty" },
-    { key: "totalValue", label: "Total Value", render: (v) => fmtRp(v) },
+    { key: "avgL3m", sortable: true, label: "Qty" },
+    { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
     {
       key: "isActive",
       label: "Status",
@@ -102,9 +103,10 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => (r.Product || r.product)?.name ?? "—",
     },
-    { key: "periodDate", label: "Period", render: (v) => fmtDate(v) },
+    { key: "periodDate", sortable: true, label: "Period", render: (v) => fmtDate(v) },
     {
       key: "totalSales",
+      sortable: true,
       label: "Total Sales",
       render: (v, r) => {
         const p = r.Product || r.product;
@@ -113,6 +115,7 @@ export const DETAIL_COLUMNS = {
     },
     {
       key: "actualSales",
+      sortable: true,
       label: "Actual Sales",
       render: (v, r) => {
         const p = r.Product || r.product;
@@ -121,6 +124,7 @@ export const DETAIL_COLUMNS = {
     },
     {
       key: "loseSales",
+      sortable: true,
       label: "Lose Sales",
       render: (v, r) => {
         const p = r.Product || r.product;
@@ -139,6 +143,7 @@ export const DETAIL_COLUMNS = {
     },
     {
       key: "performance",
+      sortable: true,
       label: "Performance (%)",
       render: (v) => (v ? `${v}%` : "—"),
     },
@@ -164,6 +169,6 @@ export const DETAIL_COLUMNS = {
     { key: "week2", label: "Week 2", render: (v) => fmtRp(v) },
     { key: "week3", label: "Week 3", render: (v) => fmtRp(v) },
     { key: "week4", label: "Week 4", render: (v) => fmtRp(v) },
-    { key: "periodDate", label: "Period" },
+    { key: "periodDate", sortable: true, label: "Period" },
   ],
 };

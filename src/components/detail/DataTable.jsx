@@ -2,9 +2,25 @@
  * DataTable.jsx
  * Tabel data dengan search, pagination, tombol Edit/Delete, dan Export Excel.
  */
-import { useState, useEffect } from "react";
-import { Search, ChevronLeft, ChevronRight, Edit, Trash2, Download } from "lucide-react";
-import { exportToExcel } from "../../utils/exportExcel";
+import { useState, useEffect, useMemo } from "react";
+import { Search, ChevronLeft, ChevronRight, Edit, Trash2, Download, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { exportToExcel, toText } from "../../utils/exportExcel";
+
+// Nilai pembanding untuk sort — memakai teks yang tampil di layar,
+// tapi "Rp 1.250.000" dan "45" dibandingkan sebagai angka, tanggal ISO sebagai tanggal.
+const sortValue = (col, row) => {
+  const raw = row[col.key];
+  if (col.key === "id" || !col.render) {
+    if (typeof raw === "number") return raw;
+  }
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) return raw;
+  const text = toText(col.render ? col.render(raw, row) : raw);
+  const rp = text.match(/^Rp\s?(-?[\d.]+)$/);
+  if (rp) return Number(rp[1].replace(/\./g, ""));
+  const num = text.replace("%", "");
+  if (/^-?\d+(\.\d+)?$/.test(num)) return Number(num);
+  return text === "—" ? "" : text.toLowerCase();
+};
 
 function DataTable({
   columns,
@@ -38,8 +54,36 @@ function DataTable({
     ].some((val) => val && String(val).toLowerCase().includes(q));
     return flatMatch || nestedMatch;
   });
-  const totalPages = Math.ceil(filtered.length / perPage);
-  const paginated = filtered.slice((page - 1) * perPage, page * perPage);
+  // Sort: klik header → naik (asc) → turun (desc) → kembali ke urutan awal
+  const [sort, setSort] = useState({ key: null, dir: "asc" });
+  useEffect(() => {
+    setSort({ key: null, dir: "asc" });
+  }, [columns]);
+
+  const toggleSort = (key) => {
+    setPage(1);
+    setSort((s) =>
+      s.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : { key: null, dir: "asc" },
+    );
+  };
+
+  const sorted = useMemo(() => {
+    if (!sort.key) return filtered;
+    const col = columns.find((c) => c.key === sort.key);
+    if (!col) return filtered;
+    const factor = sort.dir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const va = sortValue(col, a);
+      const vb = sortValue(col, b);
+      if (va === "" && vb !== "") return 1; // data kosong selalu di bawah
+      if (vb === "" && va !== "") return -1;
+      if (typeof va === "number" && typeof vb === "number") return (va - vb) * factor;
+      return String(va).localeCompare(String(vb), "id", { numeric: true }) * factor;
+    });
+  }, [filtered, sort, columns]);
+
+  const totalPages = Math.ceil(sorted.length / perPage);
+  const paginated = sorted.slice((page - 1) * perPage, page * perPage);
 
   const renderPageButtons = () => {
     const pages = [];
@@ -117,7 +161,7 @@ function DataTable({
             <strong style={{ color }}>{filtered.length}</strong> entri
           </span>
           <button
-            onClick={() => exportToExcel({ columns, data: filtered, fileName: exportName, sheetName: exportName })}
+            onClick={() => exportToExcel({ columns, data: sorted, fileName: exportName, sheetName: exportName })}
             disabled={filtered.length === 0}
             className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg disabled:opacity-40"
             style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}
@@ -154,9 +198,26 @@ function DataTable({
                   <th
                     key={`${col.key}-${idx}`}
                     className="px-5 py-3 text-left text-[11px] font-bold uppercase tracking-widest whitespace-nowrap"
-                    style={{ color: "#64748b", width: col.width || "auto" }}
+                    style={{ color: sort.key === col.key ? color : "#64748b", width: col.width || "auto" }}
+                    aria-sort={!col.sortable ? undefined : sort.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
                   >
-                    {col.label}
+                    {!col.sortable ? (
+                      col.label
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        className="inline-flex items-center gap-1 uppercase tracking-widest font-bold"
+                        title="Klik untuk mengurutkan"
+                      >
+                        {col.label}
+                        {sort.key === col.key ? (
+                          sort.dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />
+                        ) : (
+                          <ArrowUpDown size={11} style={{ opacity: 0.35 }} />
+                        )}
+                      </button>
+                    )}
                   </th>
                 ))}
                 <th
