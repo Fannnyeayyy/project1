@@ -1,156 +1,41 @@
-import { API_URL } from "../constants/apiConfig";
+/**
+ * subBrandService.js
+ * Service untuk CRUD sub brand (lewat api.js: token otomatis, redirect ke login saat sesi habis).
+ */
+import api from "./api";
+import { errorMessage } from "./errorMessage";
 
-const BASE_URL = `${API_URL}/master-table`;
-
-const getToken = () => {
-  return localStorage.getItem("token");
-};
-
-const headers = () => ({
-  "Content-Type": "application/json",
-  "Authorization": "Bearer " + getToken()
-});
-
-// ========== GET ALL SUB BRANDS ==========
 export const ambilSemuaSubBrands = async () => {
   try {
-    const res = await fetch(`${BASE_URL}/sub-brand/list`, {
-      method: "GET",
-      headers: headers()
-    });
-
-    if (!res.ok) throw new Error("Gagal mengambil sub brands");
-
-    const data = await res.json();
-
-    return {
-      success: true,
-      data: data
-    };
-
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
-  }
+    const res = await api.get("/master-table/sub-brand/list");
+    return { success: true, data: res.data };
+  } catch (e) { return { success: false, message: errorMessage(e, "Gagal mengambil sub brands") }; }
 };
 
-// ========== GET SUB BRAND BY ID ==========
 export const ambilSubBrandById = async (id) => {
   try {
-    const res = await fetch(`${BASE_URL}/sub-brand/${id}`, {
-      method: "GET",
-      headers: headers()
-    });
-
-    if (!res.ok) throw new Error("Gagal mengambil sub brand");
-
-    const data = await res.json();
-
-    return {
-      success: true,
-      data: data
-    };
-
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message
-    };
-  }
+    const res = await api.get(`/master-table/sub-brand/${id}`);
+    return { success: true, data: res.data };
+  } catch (e) { return { success: false, message: errorMessage(e, "Gagal mengambil sub brand") }; }
 };
 
-// ========== TAMBAH SUB BRAND ==========
 export const tambahSubBrand = async (name, brandId) => {
   try {
-    const response = await fetch(`${BASE_URL}/sub-brand`, {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify({ name, brandId }),
-    });
-    
-    const data = await response.json();
-    
-    if (response.ok) {
-      return {
-        success: true,
-        message: data.message || "Sub Brand berhasil ditambahkan",
-        data: data.data
-      };
-    } else {
-      return {
-        success: false,
-        message: data.message || "Gagal menambahkan sub brand"
-      };
-    }
-  } catch (error) {
-    console.error("Error adding sub brand:", error);
-    return {
-      success: false,
-      message: error.message || "Terjadi kesalahan"
-    };
-  }
+    const res = await api.post("/master-table/sub-brand", { name, brandId });
+    return { success: true, message: res.data.message || "Sub Brand berhasil ditambahkan", data: res.data.data };
+  } catch (e) { return { success: false, message: errorMessage(e, "Gagal menambahkan sub brand") }; }
 };
 
-// ========== EDIT SUB BRAND ==========
 export const editSubBrand = async (id, name, brandId) => {
   try {
-    const response = await fetch(`${BASE_URL}/sub-brand/${id}`, {
-      method: "PUT",
-      headers: headers(),
-      body: JSON.stringify({ name, brandId }),
-    });
-    
-    const data = await response.json();
-    
-    if (response.ok) {
-      return {
-        success: true,
-        message: data.message || "Sub Brand berhasil diupdate",
-        data: data.data
-      };
-    } else {
-      return {
-        success: false,
-        message: data.message || "Gagal mengupdate sub brand"
-      };
-    }
-  } catch (error) {
-    console.error("Error editing sub brand:", error);
-    return {
-      success: false,
-      message: error.message || "Terjadi kesalahan"
-    };
-  }
+    const res = await api.put(`/master-table/sub-brand/${id}`, { name, brandId });
+    return { success: true, message: res.data.message || "Sub Brand berhasil diupdate", data: res.data.data };
+  } catch (e) { return { success: false, message: errorMessage(e, "Gagal mengupdate sub brand") }; }
 };
 
-// ========== HAPUS SUB BRAND ==========
 export const hapusSubBrand = async (id) => {
   try {
-    const response = await fetch(`${BASE_URL}/sub-brand/${id}`, {
-      method: "DELETE",
-      headers: headers()
-    });
-    
-    const data = await response.json();
-    
-    if (response.ok) {
-      return {
-        success: true,
-        message: "Sub Brand berhasil dihapus"
-      };
-    } else {
-      return {
-        success: false,
-        message: data.message || "Gagal menghapus sub brand"
-      };
-    }
-  } catch (error) {
-    console.error("Error deleting sub brand:", error);
-    return {
-      success: false,
-      message: error.message || "Terjadi kesalahan"
-    };
-  }
+    await api.delete(`/master-table/sub-brand/${id}`);
+    return { success: true, message: "Sub Brand berhasil dihapus" };
+  } catch (e) { return { success: false, message: errorMessage(e, "Gagal menghapus sub brand") }; }
 };

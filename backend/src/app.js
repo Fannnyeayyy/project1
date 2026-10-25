@@ -8,7 +8,10 @@ const express = require('express');
 const cors = require('cors');
 const app = express();
 
-app.use(cors());
+// Hanya frontend yang terdaftar di .env (CORS_ORIGIN) yang boleh memanggil API ini
+app.use(cors({
+  origin: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(','),
+}));
 app.use(express.json());
 
 app.use('/api/auth', require('./modules/auth/auth.routes'));
