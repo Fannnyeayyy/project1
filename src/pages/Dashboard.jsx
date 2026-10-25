@@ -33,8 +33,6 @@ const MONTHS_FULL = [
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
-  const username = user.name || user.username || "User";
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -59,10 +57,10 @@ export default function Dashboard() {
       navigate("/login");
       return;
     }
-    fetchAll(token);
+    fetchAll();
   }, [navigate]);
 
-  const fetchAll = async (token) => {
+  const fetchAll = async () => {
     setLoading(true);
     try {
       const [bRes, pRes, sbRes, fcRes, ltRes, slRes] = await Promise.all([
@@ -179,12 +177,6 @@ export default function Dashboard() {
     setForecastIndex(0);
   };
 
-  const handleReset = () => {
-    setSelectedYear("");
-    setSelectedMonth("");
-    setForecastIndex(0);
-  };
-
   const activePrefix = selectedMonth || selectedYear || "";
 
   const filteredServiceLevel = useMemo(() => {
@@ -230,15 +222,6 @@ export default function Dashboard() {
     if (!selectedMonth || prevMonthSales === 0) return null;
     return (((totalSales - prevMonthSales) / prevMonthSales) * 100).toFixed(1);
   }, [totalSales, prevMonthSales, selectedMonth]);
-
-  const topLose = useMemo(
-    () =>
-      [...filteredServiceLevel]
-        .filter((r) => Number(r.loseSales || 0) > 0)
-        .sort((a, b) => Number(b.loseSales || 0) - Number(a.loseSales || 0))
-        .slice(0, 3),
-    [filteredServiceLevel],
-  );
 
   const brandStats = useMemo(() => {
     const brandObj = brands.find((b) => b.name === selectedBrand);
@@ -298,15 +281,6 @@ export default function Dashboard() {
     setForecastIndex(newIdx);
   };
 
-  const filterLabel = useMemo(() => {
-    if (selectedMonth) {
-      const [y, m] = selectedMonth.split("-");
-      return `${MONTHS_FULL[parseInt(m) - 1]} ${y}`;
-    }
-    if (selectedYear) return `Tahun ${selectedYear}`;
-    return "Semua Periode";
-  }, [selectedYear, selectedMonth]);
-
   return (
     <div className="flex h-screen" style={{ background: "#f1f5f9" }}>
       <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
@@ -353,7 +327,7 @@ export default function Dashboard() {
                 <option value="">
                   {selectedYear ? "Semua Bulan" : "— Pilih Tahun dulu —"}
                 </option>
-                {monthsForYear.map((m) => {
+                {[...monthsForYear].sort().map((m) => {
                   const idx = parseInt(m.split("-")[1]) - 1;
                   return (
                     <option key={m} value={m}>

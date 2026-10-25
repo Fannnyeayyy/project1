@@ -41,11 +41,9 @@ export const ambilSemuaUsers = async () => {
 
 export const tambahUser = async (userData) => {
   try {
-    const response = await fetch(`${BASE_URL}/register`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+       const response = await fetch(`${BASE_URL}/register`, {
+     method: "POST",
+     headers: headers(),
       body: JSON.stringify(userData),
     });
     

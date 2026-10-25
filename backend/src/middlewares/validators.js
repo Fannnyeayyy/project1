@@ -19,6 +19,7 @@ const validate = (ruleSet) => (req, res, next) => {
 };
 
 const ACCOUNTS = ['indomaret', 'alfamart'];
+const ROLES    = ['admin', 'user'];
 
 const r = {
   required:     (label) => (v) => (!v && v !== 0) || String(v).trim() === '' ? `${label} wajib diisi` : null,
@@ -32,11 +33,13 @@ const r = {
   minLength:    (label, min) => (v) => !v || String(v).length < min ? `${label} min ${min} karakter` : null,
   maxRef:       (label, ref, refLabel) => (v, body) => (parseInt(v)||0) > (parseInt(body[ref])||0) ? `${label} tidak boleh > ${refLabel}` : null,
   optionalEnum: (label, opts) => (v) => v && !opts.includes(v) ? `${label} harus salah satu: ${opts.join(', ')}` : null,
+  optionalMinLength: (label, min) => (v) => v && String(v).length < min ? `${label} min ${min} karakter` : null,
   etaAfterFactory: () => (v, body) => body.tanggalKeluarPabrik && v && new Date(v) < new Date(body.tanggalKeluarPabrik) ? 'ETA tidak boleh sebelum Tgl Keluar Pabrik' : null,
 };
 
 const rules = {
-  register:         { username: [r.required('Username'), r.maxLength('Username',50)], password: [r.required('Password'), r.minLength('Password',6)] },
+  register:         { username: [r.required('Username'), r.maxLength('Username',50)], password: [r.required('Password'), r.minLength('Password',6)], role: [r.optionalEnum('Role', ROLES)] },
+  updateUser:       { username: [r.required('Username'), r.maxLength('Username',50)], password: [r.optionalMinLength('Password',6)], role: [r.optionalEnum('Role', ROLES)] },
   login:            { username: [r.required('Username')], password: [r.required('Password')] },
   brand:            { name: [r.required('Nama brand'), r.maxLength('Nama brand',100)] },
   subBrand:         { name: [r.required('Nama sub brand'), r.maxLength('Nama sub brand',100)], brandId: [r.required('Brand'), r.positiveInt('Brand ID')] },

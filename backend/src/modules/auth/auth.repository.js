@@ -33,12 +33,17 @@ const updateUser = async (id, username, password, role) => {
   const user = await User.findByPk(id);
   if (!user) return null;
 
-  const updateData = { username, role };
+  // Hanya field yang dikirim yang diubah — field kosong tidak menimpa data lama
+  const updateData = {};
+  if (username !== undefined && String(username).trim() !== "") updateData.username = username;
+  if (role !== undefined && role !== "") updateData.role = role;
   if (password && password.trim() !== "") {
     updateData.password = await bcrypt.hash(password, SALT_ROUNDS);
   }
 
-  return await user.update(updateData);
+  await user.update(updateData);
+  // Kembalikan data tanpa password (hash tidak ikut terkirim ke frontend)
+  return await findById(id);
 };
 
 module.exports = {

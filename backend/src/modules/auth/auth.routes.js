@@ -1,21 +1,22 @@
-   const express = require('express');
-   const router = express.Router();
-   const controller = require('./auth.controller');
-   const authMiddleware = require('../../middlewares/auth.middleware');
-   const adminMiddleware = require('../../middlewares/admin.middleware');
+const express = require('express');
+const router = express.Router();
+const controller = require('./auth.controller');
+const authMiddleware = require('../../middlewares/auth.middleware');
+const adminMiddleware = require('../../middlewares/admin.middleware');
+const { validate, rules } = require('../../middlewares/validators');
 
-   // Guest Route
-   router.post('/login', controller.login);
+// Guest Route
+router.post('/login', validate(rules.login), controller.login);
 
-   // Register — hanya admin yang boleh menambah user baru
-   router.post('/register', authMiddleware, adminMiddleware, controller.register);
+// Register — hanya admin yang boleh menambah user baru
+router.post('/register', authMiddleware, adminMiddleware, validate(rules.register), controller.register);
 
-   // Auth Route
-   router.get('/', authMiddleware, controller.getAllUsers);
-   router.get('/:id', authMiddleware, adminMiddleware, controller.getUserById);
+// Auth Route
+router.get('/', authMiddleware, controller.getAllUsers);
+router.get('/:id', authMiddleware, adminMiddleware, controller.getUserById);
 
-   // DELETE, UPDATE — hanya admin
-   router.delete('/:id', authMiddleware, adminMiddleware, controller.deleteUser);
-   router.put('/:id', authMiddleware, adminMiddleware, controller.updateUser);
+// DELETE, UPDATE — hanya admin
+router.delete('/:id', authMiddleware, adminMiddleware, controller.deleteUser);
+router.put('/:id', authMiddleware, adminMiddleware, validate(rules.updateUser), controller.updateUser);
 
-   module.exports = router;
+module.exports = router;
