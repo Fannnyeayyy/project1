@@ -3,13 +3,7 @@ import { X, AlertCircle } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
 
-const STATUS_OPTIONS = [
-  "Pending",
-  "In Transit",
-  "Delivered",
-  "Delayed",
-  "Cancelled",
-];
+const STATUS_OPTIONS = ["Delivered", "Delayed", "Cancelled"];
 const RULES = {
   brandId: v.positiveInt("Brand"),
   subBrandId: v.positiveInt("Sub Brand"),
@@ -56,7 +50,7 @@ const EMPTY = {
   productId: "",
   qtyOrder: "",
   eta: "",
-  status: "Pending",
+  status: "",
   tanggalKeluarPabrik: "",
   notes: "",
 };
@@ -84,7 +78,8 @@ function FormLeadtime({
             productId: editData.productId ?? "",
             qtyOrder: editData.qtyOrder ?? "",
             eta: editData.eta ?? "",
-            status: editData.status ?? "Pending",
+            // status lama (Pending / In Transit) dikosongkan supaya dipilih ulang
+            status: STATUS_OPTIONS.includes(editData.status) ? editData.status : "",
             tanggalKeluarPabrik: editData.tanggalKeluarPabrik ?? "",
             notes: editData.notes ?? "",
           }
@@ -260,18 +255,20 @@ function FormLeadtime({
           </div>
 
           <div>
-            <label style={ls}>Status</label>
-            <select
+            <label style={ls}>Status <span style={{ color: "#ef4444" }}>*</span></label>
+              <select
               value={form.status}
               onChange={(e) => set("status", e.target.value)}
-              style={{ ...ic(errors.status), appearance: "none" }}
+              style={{ ...ic(errors.status), appearance: "none", color: form.status ? "#1e293b" : "#94a3b8" }}
             >
+              <option value="" disabled hidden>Pilih Status</option>
               {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
+                                <option key={s} value={s} style={{ color: "#1e293b" }}>
                   {s}
                 </option>
               ))}
             </select>
+            <Err msg={errors.status} />
           </div>
 
           <div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { X, AlertCircle } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
@@ -8,16 +8,22 @@ const RULES = {
   subBrandId:    v.positiveInt('Sub Brand'),
   productId:     v.positiveInt('Product'),
   stockQuantity: v.int('Stock Quantity', 0),
-  avgL3m:        v.int('Avg L3M', 0),
-  periodDate:    v.requiredDate('Period Date'),
+  expiredDate:   v.requiredDate('Expire Date'),
 };
 const ic = (err) => ({ border: `1px solid ${err ? '#ef4444' : '#e2e8f0'}`, borderRadius: 8, padding: "8px 12px", fontSize: 14, color: "#1e293b", width: "100%", outline: "none", background: "white" });
 const ls = { fontSize: 12, fontWeight: 600, color: "#64748b", display: "block", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" };
 const Err = ({ msg }) => msg ? <span className="flex items-center gap-1 mt-1 text-xs" style={{ color: "#ef4444" }}><AlertCircle size={11} />{msg}</span> : null;
-const EMPTY = { brandId: "", subBrandId: "", productId: "", stockQuantity: "", avgL3m: "", periodDate: "" };
+// Expire date default: 24 bulan dari hari ini (format YYYY-MM-DD, waktu lokal)
+const EXPIRE_MONTHS = 24;
+const defaultExpiredDate = () => {
+  const d = new Date();
+  d.setMonth(d.getMonth() + EXPIRE_MONTHS);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const emptyForm = () => ({ brandId: "", subBrandId: "", productId: "", stockQuantity: "", expiredDate: defaultExpiredDate() });
 
 function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, editData, brands = [], subBrands = [], products = [] }) {
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
   const { errors, validate, clearError } = useFormValidation(RULES);
 
@@ -25,8 +31,8 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
     setForm(editData ? {
       brandId: editData.brandId ?? "", subBrandId: editData.subBrandId ?? "",
       productId: editData.productId ?? "", stockQuantity: editData.stockQuantity ?? "",
-      avgL3m: editData.avgL3m ?? "", periodDate: editData.periodDate ?? "",
-    } : EMPTY);
+      expiredDate: editData.expiredDate ?? "",
+    } : emptyForm());
   }, [editData, isOpen]);
 
   const filteredSub  = form.brandId    ? subBrands.filter(sb => sb.brandId   === parseInt(form.brandId))    : [];
@@ -46,7 +52,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
     e.preventDefault();
     if (!validate(form)) return;
     setLoading(true);
-    await onSubmit({ ...form, brandId: parseInt(form.brandId), subBrandId: parseInt(form.subBrandId), productId: parseInt(form.productId), stockQuantity: parseInt(form.stockQuantity), avgL3m: parseInt(form.avgL3m) }, editData?.id);
+    await onSubmit({ ...form, brandId: parseInt(form.brandId), subBrandId: parseInt(form.subBrandId), productId: parseInt(form.productId), stockQuantity: parseInt(form.stockQuantity) }, editData?.id);
     setLoading(false);
   };
 
@@ -92,21 +98,18 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label style={ls}>Stock Quantity <span style={{color:"#ef4444"}}>*</span></label>
+              <label style={ls}>Stock Qty (Karton) <span style={{color:"#ef4444"}}>*</span></label>
               <input type="number" value={form.stockQuantity} onChange={e => set('stockQuantity', e.target.value)} placeholder="0" style={ic(errors.stockQuantity)} min="0" />
               <Err msg={errors.stockQuantity} />
             </div>
             <div>
-              <label style={ls}>Avg L3M <span style={{color:"#ef4444"}}>*</span></label>
-              <input type="number" value={form.avgL3m} onChange={e => set('avgL3m', e.target.value)} placeholder="0" style={ic(errors.avgL3m)} min="0" />
-              <Err msg={errors.avgL3m} />
+              <label style={ls}>Expire Date <span style={{color:"#ef4444"}}>*</span></label>
+              <input type="date" value={form.expiredDate} onChange={e => set('expiredDate', e.target.value)} style={ic(errors.expiredDate)} />
+              {!editData && !errors.expiredDate && (
+                <span className="block mt-1 text-[11px]" style={{ color: "#94a3b8" }}>Otomatis {EXPIRE_MONTHS} bulan dari hari ini, bisa diubah</span>
+              )}
+              <Err msg={errors.expiredDate} />
             </div>
-          </div>
-
-          <div>
-            <label style={ls}>Period Date <span style={{color:"#ef4444"}}>*</span></label>
-            <input type="date" value={form.periodDate} onChange={e => set('periodDate', e.target.value)} style={ic(errors.periodDate)} />
-            <Err msg={errors.periodDate} />
           </div>
 
           <div className="flex gap-3 pt-2">

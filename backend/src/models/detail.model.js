@@ -21,7 +21,7 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   productId:  { type: DataTypes.INTEGER, allowNull: false, references: { model: Product, key: 'id' } },
   qtyOrder:   { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   eta:        { type: DataTypes.DATEONLY, allowNull: false },
-  status:     { type: DataTypes.ENUM('Pending', 'In Transit', 'Delivered', 'Delayed', 'Cancelled'), allowNull: false, defaultValue: 'Pending' },
+  status:     { type: DataTypes.ENUM('Delivered', 'Delayed', 'Cancelled'), allowNull: false },
   tanggalKeluarPabrik: { type: DataTypes.DATEONLY, allowNull: true },
   notes:      { type: DataTypes.TEXT, allowNull: true },
   account:    accountField,
@@ -62,6 +62,7 @@ const StockDistributor = sequelize.define('stock_distributor', {
   totalValue: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
   lastUpdated: { type: DataTypes.DATE, allowNull: true, defaultValue: DataTypes.NOW },
   periodDate:  { type: DataTypes.DATEONLY, allowNull: true },
+  expiredDate: { type: DataTypes.DATEONLY, allowNull: true },
   account:     accountField,
 }, defaultOptions);
 

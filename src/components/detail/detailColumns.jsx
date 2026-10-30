@@ -6,6 +6,30 @@
 import StatusChip from "./StatusChip";
 import { fmtRp, fmtDate } from "../../utils/format";
 
+// Tanggal kedaluwarsa + penanda sisa waktu (merah: sudah lewat / ≤ 30 hari, kuning: ≤ 90 hari)
+const ExpiryDate = ({ value }) => {
+  if (!value) return "—";
+  const [y, m, d] = String(value).slice(0, 10).split("-").map(Number);
+  const now = new Date();
+  const days = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const tag =
+    days < 0 ? { text: "Kedaluwarsa", bg: "#fee2e2", color: "#dc2626" }
+    : days === 0 ? { text: "Hari ini", bg: "#fee2e2", color: "#dc2626" }
+    : days <= 30 ? { text: `${days} hari lagi`, bg: "#fee2e2", color: "#dc2626" }
+    : days <= 90 ? { text: `${days} hari lagi`, bg: "#fef3c7", color: "#b45309" }
+    : null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span style={{ color: "#1e293b" }}>{fmtDate(value)}</span>
+      {tag && (
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: tag.bg, color: tag.color }}>
+          {" "}({tag.text})
+        </span>
+      )}
+    </span>
+  );
+};
+
 export const DETAIL_COLUMNS = {
   leadtime: [
     { key: "id", label: "ID" },
@@ -57,9 +81,8 @@ export const DETAIL_COLUMNS = {
       render: (_, r) => r.product?.name ?? "—",
     },
     { key: "stockQuantity", sortable: true, label: "Stock Qty" },
-    { key: "avgL3m", sortable: true, label: "Avg L3M" },
     { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
-    { key: "periodDate", sortable: true, label: "Period" },
+    { key: "expiredDate", sortable: true, label: "Expire Date", render: (v) => <ExpiryDate value={v} /> },
   ],
   stock_delivery: [
     { key: "id", label: "ID" },
@@ -103,7 +126,7 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => (r.Product || r.product)?.name ?? "—",
     },
-    { key: "periodDate", sortable: true, label: "Period", render: (v) => fmtDate(v) },
+        { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtDate(v) },
     {
       key: "totalSales",
       sortable: true,

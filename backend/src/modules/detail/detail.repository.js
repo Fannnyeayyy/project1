@@ -19,6 +19,13 @@ const getHarga = async (productId) => {
 
 // ── HELPER: Auto-add Stock Distributor (kedua account)
 // Kalau produk udah ada → tambah qty, kalau belum → bikin baru
+// Expire date default: 24 bulan dari tanggal barang masuk (ETA), bisa diubah lewat Edit
+const plus24Months = (dateStr) => {
+  const d = dateStr ? new Date(`${dateStr}T00:00:00`) : new Date();
+  d.setMonth(d.getMonth() + 24);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const autoCreateSD = async (data) => {
   const harga = await getHarga(data.productId);
   const qtyAdd = parseInt(data.qtyOrder) || 0;
@@ -45,6 +52,7 @@ const autoCreateSD = async (data) => {
         avgL3m: 0,
         totalValue: qtyAdd * harga,
         periodDate: data.eta || new Date().toISOString().split('T')[0],
+        expiredDate: plus24Months(data.eta),
         account: acc,
       });
     }
@@ -139,6 +147,7 @@ const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, accoun
 };
 
 const createStockDistributor = async (data) => {
+  if (!data.periodDate) data.periodDate = new Date().toISOString().split('T')[0]; // tanggal input
   const harga = await getHarga(data.productId);
   data.totalValue = (parseInt(data.stockQuantity) || 0) * harga;
   const indomaret = await StockDistributor.create({ ...data, account: 'indomaret' });

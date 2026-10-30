@@ -13,7 +13,7 @@ const RULES = {
     if (err) return err;
     return v.maxRef('Actual Sales', 'totalSales', 'Total Sales')(val, form);
   },
-  periodDate: v.requiredDate('Period Date'),
+    periodDate: v.requiredDate('Date'),
 };
 
 const inputCls = (err) => ({ border: `1px solid ${err ? '#ef4444' : '#e2e8f0'}`, borderRadius: 8, padding: "8px 12px", fontSize: 14, color: "#1e293b", width: "100%", outline: "none", background: "white" });
@@ -91,7 +91,7 @@ function FormServiceLevel({ isOpen, onClose, onSubmit, onError = () => {}, editD
             <FieldError msg={errors.productId} />
           </div>
           <div>
-            <label style={labelStyle}>Period Date <span style={{ color: "#ef4444" }}>*</span></label>
+            <label style={labelStyle}>Date <span style={{ color: "#ef4444" }}>*</span></label>
             <input type="date" name="periodDate" value={form.periodDate} onChange={e => set('periodDate', e.target.value)} style={inputCls(errors.periodDate)} />
             <FieldError msg={errors.periodDate} />
           </div>
