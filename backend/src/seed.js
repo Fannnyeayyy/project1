@@ -1,0 +1,434 @@
+/**
+ * seed.js — isi ulang database dengan data demo PT Tiga Mutiara Prima.
+ *
+ * Cara pakai (dari folder backend, backend dalam keadaan mati):
+ *   node src/seed.js --yes
+ *
+ * PERHATIAN: SEMUA data di database dihapus lalu diganti data di bawah.
+ * Sebelum itu, database lama otomatis disalin ke folder backup/.
+ *
+ * Sumber data:
+ *   - Master (2 brand, 11 sub brand, 77 produk, harga & isi per karton) dan
+ *     toko + status coverage GT/MT  → data asli dari Data_Channel.xlsx (seed SQL lama)
+ *   - Service Level, Forecast, Leadtime, Stock Distributor → dibangkitkan otomatis,
+ *     dengan level penjualan 20 produk utama mengikuti data penjualan asli
+ */
+const fs = require('fs');
+const path = require('path');
+const bcrypt = require('bcryptjs');
+const sequelize = require('./config/database');
+const User = require('./models/user.model');
+const { Brand, SubBrand, Product } = require('./models/master-table.model');
+const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
+const { Store, CoverageProduct, StoreProductStatus } = require('./models/coverage.model');
+
+// ============================================================
+// 1. MASTER DATA (asli)
+//    [brand, sub brand, nama produk, harga per karton (Rp), isi per karton, rata-rata penjualan asli (karton/bulan, 0 = belum ada data)]
+// ============================================================
+const PRODUCTS = [
+  // ── Nivea › Nivea Body
+  ['Nivea', 'Nivea Body', 'NBO Radiant & Smooth Lotion 100ml', 1260000, 24, 178],
+  ['Nivea', 'Nivea Body', 'NBO Radiant & Smooth Lotion 200ml', 2100000, 24, 139],
+  ['Nivea', 'Nivea Body', 'NBO Radiant & Smooth Lotion 400ml', 3780000, 12, 159],
+  ['Nivea', 'Nivea Body', 'NBO Intensive Moisture Lotion 100ml', 1260000, 24, 0],
+  ['Nivea', 'Nivea Body', 'NBO Intensive Moisture Lotion 200ml', 2100000, 24, 192],
+  ['Nivea', 'Nivea Body', 'NBO Intensive Moisture Lotion 400ml', 3780000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Extra Bright C & E Vitamin Lotion 180ml', 2520000, 12, 130],
+  ['Nivea', 'Nivea Body', 'NBO Extra Bright C & E Vitamin Lotion 320ml', 4200000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Repair & Protect Lotion 100ml', 1260000, 24, 0],
+  ['Nivea', 'Nivea Body', 'NBO Repair & Protect Lotion 200ml', 2100000, 24, 132],
+  ['Nivea', 'Nivea Body', 'NBO Repair & Protect Lotion 400ml', 3780000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Instant Glow Lotion 200ml', 2520000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Night Nourish Lotion 200ml', 2520000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Firm & Smooth Lotion 200ml', 2520000, 12, 0],
+  ['Nivea', 'Nivea Body', 'NBO Whitening Cooling Hijab Serum 180ml', 3150000, 12, 0],
+  // ── Nivea › Nivea Deodorant
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Black & White Female 25ml', 504000, 48, 206],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Black & White Female 50ml', 756000, 48, 125],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Black & White Male 50ml', 756000, 48, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Extra Whitening 50ml', 756000, 48, 189],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Pearl & Beauty 50ml', 756000, 48, 188],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Dry Comfort 50ml', 756000, 48, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Deep 50ml', 756000, 48, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Roll On Cool Kick Cool Blue 50ml', 756000, 48, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Spray Black & White Female 150ml', 1512000, 24, 169],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Spray Black & White Male 150ml', 1512000, 24, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Spray Deep 150ml', 1512000, 24, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Spray Pearl & Beauty 150ml', 1512000, 24, 0],
+  ['Nivea', 'Nivea Deodorant', 'NDEO Lotion Brightening Hijab Fresh', 1008000, 24, 0],
+  // ── Nivea › Nivea Face Care
+  ['Nivea', 'Nivea Face Care', 'NFC MicellAIR Oil & Acne Care 125ml', 1890000, 24, 114],
+  ['Nivea', 'Nivea Face Care', 'NFC MicellAIR Oil & Acne Care 400ml', 3780000, 12, 0],
+  ['Nivea', 'Nivea Face Care', 'NFC MicellAIR Pearl White 125ml', 1890000, 24, 220],
+  ['Nivea', 'Nivea Face Care', 'NFC MicellAIR Pearl White 200ml', 2730000, 12, 0],
+  ['Nivea', 'Nivea Face Care', 'NFC MicellAIR Pearl Bright 400ml', 3780000, 12, 0],
+  ['Nivea', 'Nivea Face Care', 'NFC Hokkaido Rose Whip Facial Foam 100ml', 1890000, 24, 236],
+  ['Nivea', 'Nivea Face Care', 'NFC Sparkling Bright Facial Foam 100ml', 1890000, 24, 0],
+  ['Nivea', 'Nivea Face Care', 'NFC Eye Make Up Remover Double Effect 125ml', 2520000, 24, 0],
+  // ── Nivea › Nivea Men
+  ['Nivea', 'Nivea Men', 'NM Creme Tin 30ml', 630000, 48, 0],
+  ['Nivea', 'Nivea Men', 'NM Creme Tin 75ml', 1260000, 24, 0],
+  ['Nivea', 'Nivea Men', 'NM White Oil Clear Anti Shine Facial Foam 100ml', 1890000, 24, 0],
+  ['Nivea', 'Nivea Men', 'NM White Oil Clear Anti Shine Facial Foam 50ml', 1050000, 48, 0],
+  ['Nivea', 'Nivea Men', 'NM Extra Bright C&HYA Vitamin Scrub 100ml', 1890000, 24, 0],
+  ['Nivea', 'Nivea Men', 'NM Acne Oil Clear Acne Defense Facial Foam 100ml', 1890000, 24, 0],
+  // ── Nivea › Nivea Sun
+  ['Nivea', 'Nivea Sun', 'NSUN Protect & Moisture SPF50 Lotion 75ml', 1680000, 24, 131],
+  ['Nivea', 'Nivea Sun', 'NSUN Protect & Moisture SPF50+ Lotion 200ml', 3360000, 12, 0],
+  ['Nivea', 'Nivea Sun', 'NSUN Extra Protect C & E Vitamin SPF50 30ml', 1260000, 24, 0],
+  ['Nivea', 'Nivea Sun', 'NSUN Kids Ultra Sensitive SPF50+ Spray 200ml', 4200000, 12, 0],
+  ['Nivea', 'Nivea Sun', 'NSUN Protect & Refresh SPF50 Aerosol 200ml', 3360000, 12, 0],
+  // ── Nivea › Nivea Lip Care
+  ['Nivea', 'Nivea Lip Care', 'NLC Lip Balm Original Essential', 630000, 48, 0],
+  ['Nivea', 'Nivea Lip Care', 'NLC Lip Balm Strawberry Shine', 630000, 48, 0],
+  // ── Nivea › Nivea Creme
+  ['Nivea', 'Nivea Creme', 'NCRM Creme Tin 60ml', 1260000, 24, 0],
+  ['Nivea', 'Nivea Creme', 'NSFT Soft 100ml', 1680000, 24, 0],
+  ['Nivea', 'Nivea Creme', 'NSFT Soft 50ml', 840000, 48, 0],
+  // ── Hansaplast › HP Plester
+  ['Hansaplast', 'HP Plester', 'HP Kain Elastis Mix 10s', 1342600, 200, 197],
+  ['Hansaplast', 'HP Plester', 'HP Kain Elastis Mix 20s', 2350000, 100, 0],
+  ['Hansaplast', 'HP Plester', 'HP Kain Elastis Finger Strips 6s', 1007700, 150, 0],
+  ['Hansaplast', 'HP Plester', 'HP Junior Fun 10s', 1342600, 200, 118],
+  ['Hansaplast', 'HP Plester', 'HP Junior Fun 100s', 6713000, 50, 0],
+  ['Hansaplast', 'HP Plester', 'HP Transparent 10s', 1342600, 200, 0],
+  ['Hansaplast', 'HP Plester', 'HP Disney Marvel Avengers 10s', 1342600, 200, 0],
+  ['Hansaplast', 'HP Plester', 'HP Frozen 10s', 1342600, 200, 0],
+  ['Hansaplast', 'HP Plester', 'HP Mickey 10s', 1342600, 200, 0],
+  ['Hansaplast', 'HP Plester', 'HP Aqua Protect 6s', 1342600, 200, 0],
+  ['Hansaplast', 'HP Plester', 'HP Plester Bekas Luka 21s', 5090000, 50, 0],
+  ['Hansaplast', 'HP Plester', 'HP Kain Elastis Toples 24x10s', 8055600, 24, 0],
+  // ── Hansaplast › HP Koyo
+  ['Hansaplast', 'HP Koyo', 'HP Koyo Hangat Resealable 10s', 1342600, 200, 237],
+  ['Hansaplast', 'HP Koyo', 'HP Koyo Panas Resealable 10s', 1342600, 200, 171],
+  ['Hansaplast', 'HP Koyo', 'HP Koyo Hangat Hanger', 1272700, 50, 0],
+  ['Hansaplast', 'HP Koyo', 'HP Koyo Panas Hanger', 1272700, 50, 0],
+  ['Hansaplast', 'HP Koyo', 'HP Koyo Hangat Hanger + Kaos', 1590900, 50, 0],
+  // ── Hansaplast › HP Antiseptik
+  ['Hansaplast', 'HP Antiseptik', 'HP Antiseptik Pembersih Luka 20ml', 1236000, 200, 198],
+  ['Hansaplast', 'HP Antiseptik', 'HP Antiseptik Pembersih Luka Spray 40ml', 2060000, 100, 0],
+  ['Hansaplast', 'HP Antiseptik', 'HP Salep Luka 20g', 2060000, 100, 0],
+  // ── Hansaplast › HP Roll & Rol
+  ['Hansaplast', 'HP Roll & Rol', 'HP Roll Kain 1.25cm x 1m', 3440000, 1000, 0],
+  ['Hansaplast', 'HP Roll & Rol', 'HP Roll Kain 1.25cm x 5m', 8600000, 500, 0],
+  ['Hansaplast', 'HP Roll & Rol', 'HP Roll Kain 2.5cm x 4.5m Hospital', 9030000, 300, 0],
+  ['Hansaplast', 'HP Roll & Rol', 'HP Rol Plester Putih 1m x 10cm', 5150000, 200, 0],
+  ['Hansaplast', 'HP Roll & Rol', 'HP 2638 Kain Elastis Jumbo 50s', 5090000, 50, 0],
+];
+
+// ============================================================
+// 2. USER
+// ============================================================
+const USERS = [
+  ['admin', 'admin123', 'admin'],
+  ['manager', 'manager123', 'admin'],
+  ['user1', 'user123', 'user'],
+];
+
+// ============================================================
+// 3. COVERAGE (asli dari Data_Channel.xlsx)
+//    Nilai status per toko mengikuti urutan produk di COVERAGE_*.products  (1 = ada, 0 = belum)
+// ============================================================
+const COVERAGE_GT = {
+  products: [ // pemerataan distribusi 5 SKU
+    'NBO Repair & Protect Lotion 400ml',
+    'NBO Instant Glow Lotion 200ml',
+    'NBO Firm & Smooth Lotion 200ml',
+    'NBO Whitening Cooling Hijab Serum 180ml',
+    'NDEO Roll On Black & White Female 25ml',
+  ],
+  stores: {
+    'Toko Budi':                    [1, 1, 1, 1, 1],
+    'Kios Ceria Maumere':           [1, 1, 1, 1, 1],
+    'Kios Cintya Cancar':           [1, 1, 0, 1, 0],
+    'Kios Claudya Aimere':          [1, 0, 1, 0, 1],
+    'Kios Cristan Karot':           [1, 1, 0, 1, 1],
+    'Kios Cristin / Rowang Ruteng': [1, 1, 1, 1, 1],
+    'Kios D Kanatang Waingapu':     [1, 0, 1, 0, 0],
+    'Kios Damai Lembor':            [1, 1, 0, 1, 1],
+    'Kios Dealova':                 [1, 1, 1, 1, 1],
+    'Toko Anwar':                   [1, 1, 1, 1, 1],
+  },
+};
+
+const COVERAGE_MT = {
+  products: [ // pemenuhan produk
+    'NBO Extra Bright C & E Vitamin Lotion 180ml',
+    'NDEO Lotion Brightening Hijab Fresh',
+    'NDEO Spray Black & White Female 150ml',
+    'NDEO Roll On Pearl & Beauty 50ml',
+    'NDEO Roll On Black & White Female 25ml',
+    'NDEO Roll On Black & White Female 50ml',
+    'NDEO Roll On Extra Whitening 50ml',
+    'NDEO Roll On Dry Comfort 50ml',
+    'NDEO Roll On Deep 50ml',
+    'NDEO Roll On Cool Kick Cool Blue 50ml',
+  ],
+  stores: {
+    'Mirota Godean':    [1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+    'Mirota Malioboro': [1, 1, 1, 0, 1, 1, 0, 1, 1, 0],
+    'Luwes 1':          [1, 1, 0, 1, 0, 1, 1, 0, 1, 0],
+    'Luwes 2':          [1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+    'Mirota Kasihan':   [1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+  },
+};
+
+// ============================================================
+// 4. HELPER
+// ============================================================
+let seed = 20261101; // angka tetap → hasil seed selalu sama
+const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const between = (min, max) => Math.round(min + rand() * (max - min));
+const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const addMonths = (d, n) => { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; };
+
+const today = new Date();
+today.setHours(12, 0, 0, 0);
+
+// Bulan data: Januari tahun lalu s/d bulan ini
+const MONTHS = [];
+for (let d = new Date(today.getFullYear() - 1, 0, 1, 12); d <= today; d = addMonths(d, 1)) MONTHS.push(new Date(d));
+const currentQuarter = Math.floor(today.getMonth() / 3);
+
+// Pola musiman (pengali penjualan per bulan, Jan..Des): Ramadan/Lebaran & akhir tahun naik
+const SEASON = [0.95, 1.05, 1.2, 1.25, 1.0, 0.9, 0.9, 0.95, 1.0, 1.0, 1.1, 1.2];
+// Karakter tiap key account (supaya data Indomaret & Alfamart tidak kembar):
+//   scale    : besar penjualan relatif
+//   carry    : persentase produk yang dijual di jaringan tersebut
+//   fill     : rentang pemenuhan order normal (service level)
+//   onTime   : peluang pengiriman tiba tepat (Delivered)
+//   leadtime : jumlah data pengiriman 12 bulan terakhir
+//   trendSet : pola tren kuartal berjalan → status Product Performance berbeda
+const ACCOUNTS = {
+  indomaret: { scale: 1, carry: 1, fill: [0.84, 0.98], onTime: 0.86, leadtime: 80, trendSet: [0.5, 0.55, 0.9, 1, 1, 1.05, 1.1, 1.6, 1.8, 1] },
+  alfamart:  { scale: 0.75, carry: 0.55, fill: [0.8, 0.96], onTime: 0.74, leadtime: 70, trendSet: [1, 1.7, 0.6, 1, 1.4, 0.95, 0.5, 1.05, 1, 1.9] },
+};
+
+function backupDatabase() {
+  const dbFile = path.resolve('database.sqlite');
+  if (!fs.existsSync(dbFile)) return null;
+  const dir = path.resolve('backup');
+  fs.mkdirSync(dir, { recursive: true });
+  const n = new Date();
+  const stamp = `${n.getFullYear()}${pad(n.getMonth() + 1)}${pad(n.getDate())}-${pad(n.getHours())}${pad(n.getMinutes())}${pad(n.getSeconds())}`;
+  const target = path.join(dir, `database-${stamp}.sqlite`);
+  fs.copyFileSync(dbFile, target);
+  return target;
+}
+
+// ============================================================
+// 5. PROSES SEED
+// ============================================================
+async function main() {
+  if (!process.argv.includes('--yes')) {
+    console.log('\nScript ini MENGHAPUS SEMUA DATA lalu mengisinya dengan data demo.');
+    console.log('Database lama akan dibackup ke folder backup/ terlebih dulu.');
+    console.log('\nJalankan dengan:  node src/seed.js --yes\n');
+    process.exit(0);
+  }
+
+  sequelize.options.logging = false;
+  try { require('./models/activityLog.model'); } catch { /* Activity Log belum dipasang */ }
+
+  const backup = backupDatabase();
+  console.log(backup ? `[1/7] Backup database → ${backup}` : '[1/7] Belum ada database, backup dilewati');
+
+  await sequelize.sync({ force: true });
+  console.log('[2/7] Tabel dibuat ulang');
+
+  // ---------- User ----------
+  await User.bulkCreate(await Promise.all(USERS.map(async ([username, pw, role]) => ({
+    username, password: await bcrypt.hash(pw, 10), role,
+  }))));
+
+  // ---------- Master ----------
+  const brandIds = {};
+  const subIds = {};
+  const products = [];
+  for (const [brandName, subName, name, harga, qty, base] of PRODUCTS) {
+    if (!brandIds[brandName]) brandIds[brandName] = (await Brand.create({ name: brandName })).id;
+    const subKey = `${brandName}|${subName}`;
+    if (!subIds[subKey]) subIds[subKey] = (await SubBrand.create({ name: subName, brandId: brandIds[brandName] })).id;
+    const p = await Product.create({ name, subBrandId: subIds[subKey], hargaPerCarton: harga, qtyPerCarton: qty });
+    products.push({
+      id: p.id, brandId: brandIds[brandName], subBrandId: subIds[subKey], name, harga, idx: products.length,
+      base: base || between(25, 90), // produk tanpa data asli → volume kecil
+      utama: base > 0,
+    });
+  }
+  console.log(`[3/7] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user`);
+
+  // ---------- Produk yang dijual tiap akun + minat pembeli per produk ----------
+  // Produk utama & produk coverage selalu dijual di kedua akun; sisanya dipilih sesuai `carry`
+  const wajib = new Set([...COVERAGE_GT.products, ...COVERAGE_MT.products]);
+  const carried = {};
+  for (const [account, cfg] of Object.entries(ACCOUNTS)) {
+    carried[account] = products
+      .filter((p) => p.utama || wajib.has(p.name) || rand() < cfg.carry)
+      .map((p) => ({
+        ...p,
+        affinity: account === 'indomaret' ? 1 : 0.6 + rand() * 0.8, // produk tertentu lebih laku di Alfamart, ada yang kurang
+        trend: cfg.trendSet[(p.idx + (account === 'indomaret' ? 0 : 3)) % cfg.trendSet.length],
+      }));
+  }
+
+  // Penjualan dasar (karton/bulan) per akun per produk sebelum pengaruh pengiriman
+  const baseSales = (account, p, m, idx) => {
+    const cfg = ACCOUNTS[account];
+    const growth = 0.9 + idx * 0.008;
+    const isCurrentQuarter = m.getFullYear() === today.getFullYear() && Math.floor(m.getMonth() / 3) === currentQuarter;
+    return Math.max(1, Math.round(p.base * cfg.scale * p.affinity * SEASON[m.getMonth()] * growth
+      * (isCurrentQuarter ? p.trend : 1) * (0.92 + rand() * 0.16)));
+  };
+  const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+
+  // ---------- Leadtime (12 bulan terakhir, per akun) ----------
+  // Qty order mengikuti penjualan produk di akun tsb. Status Delayed/Cancelled nanti
+  // menurunkan service level produk itu di bulan yang sama (lose sales naik).
+  const lt = [];
+  const disrupted = new Set(); // `${account}|${productId}|${YYYY-MM}` → pengiriman bermasalah
+  const DELAY_NOTES = ['Menunggu armada pengiriman', 'Antrean bongkar di gudang distributor', 'Cuaca buruk di jalur pengiriman', 'Stok pabrik belum tersedia', 'Priority shipment tertunda'];
+  const CANCEL_NOTES = ['Order dibatalkan oleh principal', 'Duplikasi PO', 'Perubahan alokasi stok'];
+  for (const [account, cfg] of Object.entries(ACCOUNTS)) {
+    const list = carried[account];
+    const utama = list.filter((p) => p.utama);
+    for (let i = 0; i < cfg.leadtime; i++) {
+      const p = rand() < 0.65 ? pick(utama) : pick(list);
+      const keluar = addDays(today, between(-365, 3));
+      const eta = addDays(keluar, between(7, 18)); // leadtime 1–3 minggu
+      let status;
+      if (eta > today) status = rand() < 0.88 ? 'Delayed' : 'Cancelled'; // belum tiba
+      else status = rand() < cfg.onTime ? 'Delivered' : rand() < 0.65 ? 'Delayed' : 'Cancelled';
+      const monthly = p.base * cfg.scale * p.affinity;
+      const qtyOrder = Math.max(5, Math.round(monthly * (0.35 + rand() * 0.35))); // ±1/3–2/3 kebutuhan sebulan
+      lt.push({
+        brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account,
+        qtyOrder, tanggalKeluarPabrik: iso(keluar), eta: iso(eta), status,
+        notes: status === 'Delayed' ? pick(DELAY_NOTES) : status === 'Cancelled' ? pick(CANCEL_NOTES) : null,
+      });
+      if (status !== 'Delivered') disrupted.add(`${account}|${p.id}|${monthKey(eta)}`);
+    }
+  }
+  lt.sort((a, b) => a.eta.localeCompare(b.eta));
+  await LeadtimeDelivery.bulkCreate(lt);
+  const ltCount = (acc) => lt.filter((x) => x.account === acc).reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
+  console.log(`[4/7] Leadtime: ${lt.length} — ` + Object.keys(ACCOUNTS).map((a) =>
+    `${a} ${lt.filter((x) => x.account === a).length} (${Object.entries(ltCount(a)).map(([k, v]) => `${k} ${v}`).join(', ')})`).join('; '));
+
+  // ---------- Service Level & Forecast (bulanan, per akun) ----------
+  const sl = [];
+  const fc = [];
+  for (const [account, cfg] of Object.entries(ACCOUNTS)) {
+    for (const p of carried[account]) {
+      const ids = { brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account };
+      MONTHS.forEach((m, idx) => {
+        const total = baseSales(account, p, m, idx);
+        let fill = cfg.fill[0] + rand() * (cfg.fill[1] - cfg.fill[0]);
+        // Pengiriman Delayed / Cancelled di bulan ini → order tidak terpenuhi, lose sales naik
+        if (disrupted.has(`${account}|${p.id}|${monthKey(m)}`)) fill -= 0.12 + rand() * 0.1;
+        const actual = Math.round(total * Math.max(0.5, fill));
+        sl.push({
+          ...ids, periodDate: iso(m), totalSales: total, actualSales: actual, loseSales: total - actual,
+          performance: Number(((actual / total) * 100).toFixed(2)),
+        });
+        const weekly = (total * p.harga * 1.03) / 4; // forecast sedikit di atas permintaan
+        fc.push({
+          ...ids, periodDate: iso(m),
+          week1: Math.round(weekly * (0.9 + rand() * 0.2)), week2: Math.round(weekly * (0.9 + rand() * 0.2)),
+          week3: Math.round(weekly * (0.9 + rand() * 0.2)), week4: Math.round(weekly * (0.9 + rand() * 0.2)),
+        });
+      });
+    }
+  }
+  await ServiceLevelPerformance.bulkCreate(sl);
+  await Forecast.bulkCreate(fc);
+  console.log(`[5/7] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; Indomaret ${carried.indomaret.length} produk, Alfamart ${carried.alfamart.length} produk)`);
+
+  // ---------- Stock Distributor (stok gudang distributor → SAMA untuk Indomaret & Alfamart) ----------
+  // Stok = barang masuk (leadtime Delivered 2 bulan terakhir, kedua akun) + sisa stok lama − sebagian sudah terjual.
+  // Expire Date = tanggal barang terakhir masuk + 24 bulan (sama dengan aturan di aplikasi).
+  // Produk yang lama tidak ada kiriman = stok lama → expire date lebih dekat.
+  const sd = [];
+  const twoMonthsAgo = addDays(today, -60);
+  const sixMonthsAgo = addMonths(today, -6);
+  const stockInfo = products.map((p) => {
+    const sold = sl.filter((r) => r.productId === p.id);
+    const last3 = MONTHS.slice(-3).map((m) => sold.filter((r) => r.periodDate === iso(m)).reduce((s, r) => s + r.actualSales, 0));
+    const avgL3m = Math.round(last3.reduce((s, v) => s + v, 0) / 3);
+    const delivered = lt.filter((x) => x.productId === p.id && x.status === 'Delivered');
+    const lastIn = delivered.length ? new Date(delivered[delivered.length - 1].eta) : null;
+    return { p, avgL3m, delivered, lastIn };
+  });
+  // 8 produk paling lambat laku yang 6 bulan terakhir tidak dapat kiriman → stok lama, expire date dekat
+  const slowMoving = new Set(stockInfo
+    .filter((x) => !x.lastIn || x.lastIn < sixMonthsAgo)
+    .sort((a, b) => a.avgL3m - b.avgL3m)
+    .slice(0, 8)
+    .map((x) => x.p.id));
+
+  for (const { p, avgL3m, delivered, lastIn } of stockInfo) {
+    const recentIn = delivered.filter((x) => new Date(x.eta) >= twoMonthsAgo).reduce((s, x) => s + x.qtyOrder, 0);
+    const stock = Math.max(0, Math.round(recentIn * (0.25 + rand() * 0.35) + avgL3m * (0.3 + rand() * 0.6)));
+    let expiredDate;
+    if (lastIn && lastIn >= sixMonthsAgo) expiredDate = addMonths(lastIn, 24); // kiriman baru → +24 bulan
+    else if (slowMoving.has(p.id)) expiredDate = addDays(today, between(-15, 85)); // stok lama
+    else expiredDate = addMonths(today, between(6, 18));
+    const row = {
+      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id,
+      stockQuantity: stock, avgL3m, totalValue: stock * p.harga,
+      periodDate: iso(MONTHS[MONTHS.length - 1]), expiredDate: iso(expiredDate), lastUpdated: new Date(),
+    };
+    for (const account of Object.keys(ACCOUNTS)) sd.push({ ...row, account }); // salinan identik per akun
+  }
+  const nearExpiry = slowMoving.size;
+  await StockDistributor.bulkCreate(sd);
+  console.log(`[6/7] Stock Distributor: ${products.length} produk (sama untuk Indomaret & Alfamart), ${nearExpiry} produk slow moving dengan expire date dekat`);
+
+  // ---------- Coverage GT & MT ----------
+  // GT: 10 toko × 5 SKU, MT: 10 produk pertama → status asli dari Data_Channel.xlsx.
+  // MT ditambah 40 produk lain (total 50) dengan status dibangkitkan per toko.
+  const productByName = Object.fromEntries(products.map((p) => [p.name, p]));
+  const MT_TOTAL = 50;
+  const extraMt = products
+    .filter((p) => !COVERAGE_MT.products.includes(p.name))
+    .sort((a, b) => (b.utama - a.utama) || (b.base - a.base)) // produk laris dulu
+    .slice(0, MT_TOTAL - COVERAGE_MT.products.length)
+    .map((p) => p.name);
+  const MT_STORE_RATE = { 'Mirota Godean': 0.78, 'Mirota Malioboro': 0.82, 'Luwes 1': 0.7, 'Luwes 2': 0.74, 'Mirota Kasihan': 0.66 };
+
+  let statusCount = 0;
+  for (const [type, cov] of [['GT', COVERAGE_GT], ['MT', COVERAGE_MT]]) {
+    const missing = cov.products.filter((n) => !productByName[n]);
+    if (missing.length) throw new Error(`Produk coverage ${type} tidak ada di master: ${missing.join(', ')}`);
+    const productNames = type === 'MT' ? [...cov.products, ...extraMt] : cov.products;
+    const stores = await Store.bulkCreate(Object.keys(cov.stores).map((name) => ({ name, type })));
+    const cps = await CoverageProduct.bulkCreate(productNames.map((n) => ({ type, productId: productByName[n].id })));
+    const statuses = [];
+    stores.forEach((st) => {
+      productNames.forEach((name, i) => {
+        const asli = cov.stores[st.name][i]; // undefined untuk produk tambahan
+        const p = productByName[name];
+        const fulfilled = asli !== undefined ? asli === 1 : rand() < MT_STORE_RATE[st.name] + (p.utama ? 0.12 : 0);
+        statuses.push({ storeId: st.id, coverageProductId: cps[i].id, fulfilled });
+      });
+    });
+    await StoreProductStatus.bulkCreate(statuses);
+    statusCount += statuses.length;
+  }
+  console.log(`[7/7] Coverage: GT ${Object.keys(COVERAGE_GT.stores).length} toko × ${COVERAGE_GT.products.length} produk, MT ${Object.keys(COVERAGE_MT.stores).length} toko × ${MT_TOTAL} produk (${statusCount} status)`);
+
+  console.log('\nSelesai. Akun:');
+  USERS.forEach(([u, pw, role]) => console.log(`  ${u.padEnd(8)} / ${pw.padEnd(10)} (${role})`));
+  console.log('');
+  await sequelize.close();
+}
+
+main().catch(async (err) => {
+  console.error('\n[ERROR] Seed gagal:', err.message);
+  await sequelize.close();
+  process.exit(1);
+});

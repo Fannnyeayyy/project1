@@ -32,6 +32,9 @@ export const tambahStockDistributor = (d) => call(async () => { const r = await 
 export const editStockDistributor = (id, d) => call(async () => { const r = await api.put(`/detail/stock-distributor/${id}`, d); return r.data; });
 export const hapusStockDistributor = (id) => call(async () => { const r = await api.delete(`/detail/stock-distributor/${id}`); return r.data; });
 
+// ── PRODUCT PERFORMANCE (dihitung otomatis dari Service Level, hanya baca) ──────
+export const getProductPerformance = (p) => call(async () => { const r = await api.get(`/detail/product-performance`, { params: p }); return r.data; });
+
 // ── FORECAST ──────────────────────────────────────────────────────────────────
 export const getForecast          = (p) => call(async () => { const r = await api.get(`/detail/forecast`, { params: p }); return r.data; });
 export const getLatestForecast    = ()  => call(async () => { const r = await api.get(`/detail/forecast/latest`); return r.data; });

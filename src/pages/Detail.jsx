@@ -5,7 +5,6 @@ import Navbar from "../components/Navbar";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import Toast from "../components/Toast";
 import FormLeadtime from "../models/FormLeadtime";
-import FormStockIndomaret from "../models/FormStockIndomaret";
 import FormServiceLevel from "../models/FormServiceLevel";
 import FormStockDistributor from "../models/FormStockDistributor";
 import FormForecast from "../models/FormForecast";
@@ -13,16 +12,13 @@ import DataTable from "../components/detail/DataTable";
 import FilterBar from "../components/detail/FilterBar";
 import SummaryCards from "../components/detail/SummaryCards";
 import { DETAIL_COLUMNS } from "../components/detail/detailColumns";
-import { Truck, ShoppingBag, BarChart2, Package, TrendingUp, Plus } from "lucide-react";
+import { Truck, Gauge, BarChart2, Package, TrendingUp, Plus } from "lucide-react";
 import {
   getLeadtime,
   tambahLeadtime,
   editLeadtime,
   hapusLeadtime,
-  getStockIndomaret,
-  tambahStockIndomaret,
-  editStockIndomaret,
-  hapusStockIndomaret,
+  getProductPerformance,
   getServiceLevel,
   tambahServiceLevel,
   editServiceLevel,
@@ -58,21 +54,19 @@ function Detail({ account = "indomaret" }) {
     ).toLowerCase() === "admin";
 
   const [leadtime, setLeadtime] = useState([]);
-  const [stockIndomaret, setStockIndomaret] = useState([]);
+  const [productPerformance, setProductPerformance] = useState([]);
   const [serviceLevel, setServiceLevel] = useState([]);
   const [stockDistributor, setStockDistributor] = useState([]);
   const [forecast, setForecast] = useState([]);
 
   const [formOpen, setFormOpen] = useState({
     leadtime: false,
-    stockIndomaret: false,
     serviceLevel: false,
     stockDistributor: false,
     forecast: false,
   });
   const [editData, setEditData] = useState({
     leadtime: null,
-    stockIndomaret: null,
     serviceLevel: null,
     stockDistributor: null,
     forecast: null,
@@ -125,9 +119,9 @@ function Detail({ account = "indomaret" }) {
     if (filterBrand) filters.brandId = filterBrand;
     if (filterSubBrand) filters.subBrandId = filterSubBrand;
 
-    const [lt, si, sl, sd, fc] = await Promise.all([
+    const [lt, pp, sl, sd, fc] = await Promise.all([
       getLeadtime(filters),
-      getStockIndomaret(filters),
+      getProductPerformance(filters),
       getServiceLevel(filters),
       getStockDistributor(filters),
       getForecast(filters),
@@ -146,7 +140,8 @@ function Detail({ account = "indomaret" }) {
     };
 
     const ltData = lt.data || [];
-    const siData = (si.data || []).filter((r) => matchPeriod(r.periodDate));
+    // Product Performance per tahun: hanya ikut filter Tahun (filter Bulan tidak berlaku)
+    const ppData = (pp.data || []).filter((r) => !filterYear || String(r.year) === String(filterYear));
     const slData = (sl.data || []).filter((r) => matchPeriod(r.periodDate));
     const sdData = (sd.data || []).filter((r) => matchPeriod(r.periodDate));
     const fcData = (fc.data || []).filter((r) => matchPeriod(r.periodDate));
@@ -155,14 +150,13 @@ function Detail({ account = "indomaret" }) {
     );
 
     setLeadtime(ltFiltered);
-    setStockIndomaret(siData);
+    setProductPerformance(ppData);
     setServiceLevel(slData);
     setStockDistributor(sdData);
     setForecast(fcData);
 
     const allDates = [
       ...ltData,
-      ...(si.data || []),
       ...(sl.data || []),
       ...(sd.data || []),
       ...(fc.data || []),
@@ -226,7 +220,6 @@ function Detail({ account = "indomaret" }) {
     const { id, type } = deleteModal;
     const fnMap = {
       leadtime: hapusLeadtime,
-      stockIndomaret: hapusStockIndomaret,
       serviceLevel: hapusServiceLevel,
       stockDistributor: hapusStockDistributor,
       forecast: hapusForecast,
@@ -265,18 +258,6 @@ function Detail({ account = "indomaret" }) {
       columns: DETAIL_COLUMNS.stock_distributor,
     },
     {
-      key: "stock_delivery",
-      label: "Stock Delivery Status",
-      icon: ShoppingBag,
-      color: "#10b981",
-      bg: "#d1fae5",
-      data: stockIndomaret,
-      onAdd: () => openAdd("stockIndomaret"),
-      onEdit: (r) => openEdit("stockIndomaret", r),
-      onDelete: (id) => openDelete("stockIndomaret", id),
-      columns: DETAIL_COLUMNS.stock_delivery,
-    },
-    {
       key: "service_level",
       label: "Service Level",
       icon: BarChart2,
@@ -287,6 +268,16 @@ function Detail({ account = "indomaret" }) {
       onEdit: (r) => openEdit("serviceLevel", r),
       onDelete: (id) => openDelete("serviceLevel", id),
       columns: DETAIL_COLUMNS.service_level,
+    },
+    {
+      key: "product_performance",
+      label: "Product Performance Status",
+      icon: Gauge,
+      color: "#10b981",
+      bg: "#d1fae5",
+      data: productPerformance,
+      readOnly: true, // dihitung otomatis dari Service Level, tidak bisa ditambah/diubah manual
+      columns: DETAIL_COLUMNS.product_performance,
     },
     {
       key: "forecast",
@@ -338,6 +329,7 @@ function Detail({ account = "indomaret" }) {
                   </span>
                   <p className="text-xs" style={{ color: "#94a3b8" }}>
                     {current.data.length} total entri
+                    {current.readOnly && " · dihitung otomatis dari Service Level"}
                   </p>
                 </div>
               </div>
@@ -356,7 +348,7 @@ function Detail({ account = "indomaret" }) {
                   color={current.color}
                   bg={current.bg}
                 />
-                {isAdmin && (
+                {isAdmin && !current.readOnly && (
                   <button
                     onClick={current.onAdd}
                     className="inline-flex items-center gap-2 text-white text-xs font-semibold px-3 py-2 rounded-lg"
@@ -374,7 +366,7 @@ function Detail({ account = "indomaret" }) {
               onEdit={current.onEdit}
               onDelete={current.onDelete}
               color={current.color}
-              isAdmin={isAdmin}
+              isAdmin={isAdmin && !current.readOnly}
               exportName={`${current.label} ${account === "indomaret" ? "Indomaret" : "Alfamart"}`}
             />
           </div>
@@ -392,21 +384,6 @@ function Detail({ account = "indomaret" }) {
         )}
         onError={(msg) => showToast("error", msg)}
         editData={editData.leadtime}
-        brands={brands}
-        subBrands={subBrands}
-        products={products}
-      />
-      <FormStockIndomaret
-        isOpen={formOpen.stockIndomaret}
-        onClose={() => closeForm("stockIndomaret")}
-        onSubmit={makeSubmit(
-          "stockIndomaret",
-          tambahStockIndomaret,
-          editStockIndomaret,
-          "Stock Delivery",
-        )}
-        onError={(msg) => showToast("error", msg)}
-        editData={editData.stockIndomaret}
         brands={brands}
         subBrands={subBrands}
         products={products}

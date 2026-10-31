@@ -6,6 +6,27 @@
 import StatusChip from "./StatusChip";
 import { fmtRp, fmtDate } from "../../utils/format";
 
+// Status performa produk: Lower (turun > 33%), Mid (±33%), Upper (naik > 33%)
+const PERFORMANCE_STYLE = {
+  Lower: { bg: "#fee2e2", color: "#dc2626", arrow: "▼" },
+  Mid:   { bg: "#fef3c7", color: "#b45309", arrow: "●" },
+  Upper: { bg: "#d1fae5", color: "#059669", arrow: "▲" },
+};
+const PerformanceStatus = ({ status, growth, compared }) => {
+  if (!status) return <span title="Belum ada kuartal pembanding" style={{ color: "#94a3b8" }}>—</span>;
+  const st = PERFORMANCE_STYLE[status];
+  const pct = `${growth > 0 ? "+" : ""}${growth}%`;
+  return (
+    <span
+      title={`${compared}: ${pct} (rata-rata per bulan)`}
+      className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap"
+      style={{ background: st.bg, color: st.color }}
+    >
+      {st.arrow} {status} ({pct})
+    </span>
+  );
+};
+
 // Tanggal kedaluwarsa + penanda sisa waktu (merah: sudah lewat / ≤ 30 hari, kuning: ≤ 90 hari)
 const ExpiryDate = ({ value }) => {
   if (!value) return "—";
@@ -84,30 +105,18 @@ export const DETAIL_COLUMNS = {
     { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
     { key: "expiredDate", sortable: true, label: "Expire Date", render: (v) => <ExpiryDate value={v} /> },
   ],
-  stock_delivery: [
-    { key: "id", label: "ID" },
-    {
-      key: "brand",
-      label: "Brand",
-      render: (_, r) => r.brand?.name ?? "—",
-    },
-    {
-      key: "sub_brand",
-      label: "Sub Brand",
-      render: (_, r) => r.sub_brand?.name ?? "—",
-    },
-    {
-      key: "product",
-      label: "Product",
-      render: (_, r) => r.product?.name ?? "—",
-    },
-    { key: "avgL3m", sortable: true, label: "Qty" },
-    { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
-    {
-      key: "isActive",
-      label: "Status",
-      render: (v) => <StatusChip value={v} />,
-    },
+  product_performance: [
+    { key: "year", sortable: true, label: "Year" },
+    { key: "brand", label: "Brand", render: (_, r) => r.brand?.name ?? "—" },
+    { key: "sub_brand", label: "Sub Brand", render: (_, r) => r.sub_brand?.name ?? "—" },
+    { key: "product", label: "Product", render: (_, r) => r.product?.name ?? "—" },
+    { key: "qty", sortable: true, label: "Qty (Karton)" },
+    { key: "value", sortable: true, label: "Value", render: (v) => fmtRp(v) },
+    { key: "q1", sortable: true, label: "Q1", render: (v) => v ?? "—" },
+    { key: "q2", sortable: true, label: "Q2", render: (v) => v ?? "—" },
+    { key: "q3", sortable: true, label: "Q3", render: (v) => v ?? "—" },
+    { key: "q4", sortable: true, label: "Q4", render: (v) => v ?? "—" },
+    { key: "status", sortable: true, label: "Status", render: (v, r) => <PerformanceStatus status={v} growth={r.growth} compared={r.compared} /> },
   ],
   service_level: [
     { key: "id", label: "ID" },
@@ -126,7 +135,7 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => (r.Product || r.product)?.name ?? "—",
     },
-        { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtDate(v) },
+    { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtDate(v) },
     {
       key: "totalSales",
       sortable: true,
