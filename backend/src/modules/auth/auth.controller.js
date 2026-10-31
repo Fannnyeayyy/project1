@@ -1,4 +1,5 @@
 const service = require('./auth.service');
+const { logLogin } = require('../../middlewares/activityLog.middleware');
 
 const register = async (req, res) => {
   try {
@@ -14,6 +15,7 @@ const login = async (req, res) => {
   try {
     const { username, password } = req.body;
     const result = await service.login(username, password);
+    await logLogin({ userId: result.user.id, username: result.user.name, success: true, ip: req.ip });
     
     res.status(200).json({
       access_token: result.access_token,
@@ -21,6 +23,7 @@ const login = async (req, res) => {
       user: result.user
     });
   } catch (err) {
+    await logLogin({ username: req.body?.username, success: false, ip: req.ip });
     res.status(401).json({ message: err.message });
   }
 };

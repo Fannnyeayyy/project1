@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck } from "lucide-react";
+import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck, ScrollText } from "lucide-react";
 
 // Identitas aplikasi — ubah di sini kalau ingin ganti nama
 const APP_NAME    = "DistriTrack";
@@ -36,6 +36,7 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
     { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
     { name: "Master Table",  path: "/master-table",  icon: Table2,     section: "Admin" },
     { name: "User",          path: "/user",          icon: User,       section: "Admin" },
+    { name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },
   ];
 
   const menuItems = isAdmin ? allMenuItems : allMenuItems.filter(m => m.section !== "Admin");

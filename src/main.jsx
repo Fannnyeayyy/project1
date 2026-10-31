@@ -9,6 +9,7 @@ import ModernTrade from "./pages/ModernTrade.jsx";
 import GeneralTrade from "./pages/GeneralTrade.jsx";
 import UserPage from "./pages/User.jsx";
 import MasterTable from "./pages/MasterTable.jsx";
+import ActivityLog from "./pages/ActivityLog.jsx";
 import Home from "./pages/Home.jsx";
 import ProtectedAdmin from "./routes/ProtectedAdmin.jsx";
 import ProtectedUser from "./routes/ProtectedUser.jsx";
@@ -43,6 +44,7 @@ createRoot(document.getElementById("root")).render(
         <Route element={<ProtectedAdmin />}>
           <Route path="/user" element={<UserPage />} />
           <Route path="/master-table" element={<MasterTable />} />
+          <Route path="/activity-log" element={<ActivityLog />} />
         </Route>
 
         {/* 404 */}
