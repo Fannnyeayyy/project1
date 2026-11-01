@@ -166,7 +166,7 @@ function MasterTable() {
                   <Plus size={14} /> Add Product
                 </button>
               </div>
-              <ProductTable products={products} subBrands={subBrands} brands={brand} onEdit={handleEditProduct} onDelete={handleDeleteProduct} />
+              <ProductTable products={products} subBrands={subBrands} brands={brand} onEdit={handleEditProduct} onDelete={handleDeleteProduct} onPricesSaved={(msg) => { showToast(msg); getProduct(); }} />
             </div>
           </div>
         </main>

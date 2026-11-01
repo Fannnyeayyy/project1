@@ -1,8 +1,22 @@
-import React, { useState, useMemo } from "react";
-import { Edit, Trash2, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Edit, Trash2, Search, ChevronLeft, ChevronRight, CalendarRange } from "lucide-react";
+import FormHargaTahunan from "../../models/FormHargaTahunan";
 
-function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
+const THIS_YEAR = new Date().getFullYear();
+
+// Harga yang berlaku tahun ini: harga tahun ini → tahun terakhir sebelumnya → harga dasar
+const currentPrice = (product) => {
+  const past = (product.prices || [])
+    .filter((p) => Number(p.year) <= THIS_YEAR)
+    .sort((a, b) => Number(b.year) - Number(a.year))[0];
+  return past
+    ? { value: Number(past.hargaPerCarton), note: Number(past.year) === THIS_YEAR ? `harga ${THIS_YEAR}` : `ikut harga ${past.year}` }
+    : { value: Number(product.hargaPerCarton), note: "harga dasar" };
+};
+
+function ProductTable({ products, subBrands, brands, onEdit, onDelete, onPricesSaved }) {
   const [searchTerm, setSearchTerm] = useState("");
+  const [priceProduct, setPriceProduct] = useState(null); // produk yang sedang diatur harga tahunannya
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
@@ -66,7 +80,7 @@ function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Nama Product</th>
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Sub Brand</th>
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Brand</th>
-              <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Harga / Karton</th>
+              <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Harga / Karton ({THIS_YEAR})</th>
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Qty / Karton</th>
               <th className="px-6 py-3 text-right text-[11px] font-bold uppercase tracking-widest pr-6" style={{ color: "#64748b" }}>Aksi</th>
             </tr>
@@ -99,9 +113,15 @@ function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
                     </span>
                   </td>
                   <td className="px-6 py-3.5">
-                    <span className="text-sm font-medium" style={{ color: "#1e293b" }}>
-                      {product.hargaPerCarton ? `Rp ${Number(product.hargaPerCarton).toLocaleString("id-ID")}` : "—"}
-                    </span>
+                    {(() => {
+                      const price = currentPrice(product);
+                      return price.value ? (
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium" style={{ color: "#1e293b" }}>Rp {price.value.toLocaleString("id-ID")}</span>
+                          <span className="text-[11px]" style={{ color: "#94a3b8" }}>{price.note}</span>
+                        </div>
+                      ) : <span style={{ color: "#94a3b8" }}>—</span>;
+                    })()}
                   </td>
                   <td className="px-6 py-3.5">
                     <span className="text-sm font-medium" style={{ color: "#1e293b" }}>
@@ -110,6 +130,16 @@ function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
                   </td>
                   <td className="px-6 py-3.5">
                     <div className="flex gap-2 justify-end">
+                      <button
+                        onClick={() => setPriceProduct(product)}
+                        title="Atur harga per tahun"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition-all whitespace-nowrap"
+                        style={{ background: "#ecfdf5", color: "#059669", border: "1px solid #d1fae5" }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = "#d1fae5"}
+                        onMouseLeave={(e) => e.currentTarget.style.background = "#ecfdf5"}
+                      >
+                        <CalendarRange size={12} /> Harga{product.prices?.length ? ` (${product.prices.length})` : ""}
+                      </button>
                       <button
                         onClick={() => onEdit(product)}
                         className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition-all"
@@ -134,7 +164,7 @@ function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
               ))
             ) : (
               <tr>
-                <td colSpan="5" className="px-6 py-10 text-center text-sm" style={{ color: "#94a3b8" }}>
+                <td colSpan="7" className="px-6 py-10 text-center text-sm" style={{ color: "#94a3b8" }}>
                   {searchTerm ? "Tidak ada product yang sesuai" : "Tidak ada product"}
                 </td>
               </tr>
@@ -183,6 +213,13 @@ function ProductTable({ products, subBrands, brands, onEdit, onDelete }) {
           </div>
         </div>
       )}
+
+      <FormHargaTahunan
+        isOpen={!!priceProduct}
+        product={priceProduct}
+        onClose={() => setPriceProduct(null)}
+        onSaved={onPricesSaved}
+      />
     </>
   );
 }

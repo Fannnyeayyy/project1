@@ -1,4 +1,5 @@
-const { Brand, SubBrand, Product } = require('../../models/master-table.model');
+const { Brand, SubBrand, Product, ProductPrice } = require('../../models/master-table.model');
+const sequelize = require('../../config/database');
 
 // ===== BRAND =====
 const createBrand  = async (name) => Brand.create({ name });
@@ -20,11 +21,15 @@ const createProduct = async (name, subBrandId, hargaPerCarton = 0, qtyPerCarton 
 // Fix: hapus alias 'as' yang tidak didefinisikan di model — penyebab fallback ke findAll tanpa include
 const findAllProducts = async () => {
     return await Product.findAll({
-        include: [{
-            model: SubBrand,
-            attributes: ['id', 'name', 'brandId'],
-            include: [{ model: Brand, attributes: ['id', 'name'] }]
-        }]
+        include: [
+            {
+                model: SubBrand,
+                attributes: ['id', 'name', 'brandId'],
+                include: [{ model: Brand, attributes: ['id', 'name'] }]
+            },
+            { model: ProductPrice, as: 'prices', attributes: ['year', 'hargaPerCarton'] },
+        ],
+        order: [['id', 'ASC'], [{ model: ProductPrice, as: 'prices' }, 'year', 'ASC']],
     });
 };
 
@@ -43,10 +48,32 @@ const updateProduct = async (id, name, subBrandId, hargaPerCarton, qtyPerCarton)
     return product ? product.update({ name, subBrandId, hargaPerCarton, qtyPerCarton }) : null;
 };
 
-const deleteProduct = async (id) => Product.destroy({ where: { id } });
+const deleteProduct = async (id) => {
+    await ProductPrice.destroy({ where: { productId: id } });
+    return Product.destroy({ where: { id } });
+};
+
+// ===== HARGA PER TAHUN =====
+const findProductPrices = async (productId) =>
+    ProductPrice.findAll({ where: { productId }, attributes: ['year', 'hargaPerCarton'], order: [['year', 'ASC']] });
+
+// Simpan daftar harga tahunan sekaligus: yang tidak ada di daftar baru dihapus
+const replaceProductPrices = async (productId, prices) => {
+    await sequelize.transaction(async (t) => {
+        await ProductPrice.destroy({ where: { productId }, transaction: t });
+        if (prices.length) {
+            await ProductPrice.bulkCreate(
+                prices.map((p) => ({ productId, year: p.year, hargaPerCarton: p.hargaPerCarton })),
+                { transaction: t }
+            );
+        }
+    });
+    return findProductPrices(productId);
+};
 
 module.exports = {
     createBrand, findAllBrands, findBrandById, updateBrand, deleteBrand,
     createSubBrand, findAllSubBrands, findSubBrandById, updateSubBrand, deleteSubBrand,
     createProduct, findAllProducts, findProductById, updateProduct, deleteProduct,
+    findProductPrices, replaceProductPrices,
 };

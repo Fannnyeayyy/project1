@@ -5,7 +5,7 @@
  * Data dihitung OTOMATIS dari Service Level (actualSales, satuan karton):
  *   - Q1–Q4  : jumlah actualSales per kuartal (Q1 = Jan–Mar, Q2 = Apr–Jun, Q3 = Jul–Sep, Q4 = Okt–Des)
  *   - Qty    : Q1 + Q2 + Q3 + Q4
- *   - Value  : Qty × harga per karton produk
+ *   - Value  : Qty × harga per karton TAHUN itu (riwayat harga tahunan di Master Table)
  *   - Status : rata-rata per bulan kuartal terakhir yang terisi dibanding kuartal sebelumnya yang terisi
  *              (pakai rata-rata per bulan supaya kuartal yang baru berjalan 1–2 bulan tetap adil)
  *              turun > 33%  → Lower
@@ -21,6 +21,7 @@ const router = express.Router();
 const auth = require('../../middlewares/auth.middleware');
 const { ServiceLevelPerformance } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
+const { loadPriceBook, priceFor } = require('../../utils/productPrice.util');
 
 const THRESHOLD = 33; // persen
 
@@ -46,7 +47,7 @@ const calcGrowth = (quarters, monthCounts) => {
   return { growth: Math.round(growth * 10) / 10, compared: `Q${last + 1} vs Q${prevIdx + 1}` };
 };
 
-const buildPerformance = (rows) => {
+const buildPerformance = (rows, book = null) => {
   const groups = new Map();
   for (const r of rows) {
     if (!r.periodDate) continue;
@@ -77,6 +78,7 @@ const buildPerformance = (rows) => {
 
   return [...groups.values()].map((g) => {
     const qty = g.quarters.reduce((s, v) => s + (v ?? 0), 0);
+    if (book && g.product) g.product.hargaPerCarton = priceFor(book, g.productId, g.year); // harga tahun ini
     const { growth, compared } = calcGrowth(g.quarters, g.months.map((m) => m.size || 1));
     const { quarters, months, ...rest } = g;
     return {
@@ -108,7 +110,8 @@ router.get('/', auth, async (req, res) => {
       ],
     });
 
-    let data = buildPerformance(rows.map((r) => r.toJSON()));
+    const book = await loadPriceBook();
+    let data = buildPerformance(rows.map((r) => r.toJSON()), book);
     if (year) data = data.filter((d) => d.year === Number(year));
     data.sort((a, b) => b.year - a.year || (a.product?.name || '').localeCompare(b.product?.name || ''));
 

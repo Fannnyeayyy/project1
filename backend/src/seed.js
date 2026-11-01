@@ -10,6 +10,8 @@
  * Sumber data:
  *   - Master (2 brand, 11 sub brand, 77 produk, harga & isi per karton) dan
  *     toko + status coverage GT/MT  → data asli dari Data_Channel.xlsx (seed SQL lama)
+ *   - Harga per tahun (2 tahun lalu, tahun lalu, tahun ini) → harga tahun ini = harga asli,
+ *     tahun-tahun sebelumnya dihitung mundur dengan kenaikan bervariasi (ada yang naik tajam / turun)
  *   - Service Level, Forecast, Leadtime, Stock Distributor → dibangkitkan otomatis,
  *     dengan level penjualan 20 produk utama mengikuti data penjualan asli
  */
@@ -18,7 +20,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const sequelize = require('./config/database');
 const User = require('./models/user.model');
-const { Brand, SubBrand, Product } = require('./models/master-table.model');
+const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-table.model');
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Store, CoverageProduct, StoreProductStatus } = require('./models/coverage.model');
 
@@ -232,7 +234,8 @@ async function main() {
   }
 
   sequelize.options.logging = false;
-  try { require('./models/activityLog.model'); } catch { /* Activity Log belum dipasang */ }
+  let ActivityLog = null;
+  try { ActivityLog = require('./models/activityLog.model'); } catch { /* Activity Log belum dipasang */ }
 
   const backup = backupDatabase();
   console.log(backup ? `[1/7] Backup database → ${backup}` : '[1/7] Belum ada database, backup dilewati');
@@ -249,18 +252,33 @@ async function main() {
   const brandIds = {};
   const subIds = {};
   const products = [];
+  const priceRows = [];
+  const THIS_YEAR = today.getFullYear();
+  // Harga tahun sebelumnya dihitung mundur dari harga sekarang:
+  // umumnya naik 4–10%/tahun, sebagian naik tajam 15–25%, sebagian turun 3–8% (penyesuaian / promo)
+  const yearlyChange = () => {
+    const r = rand();
+    if (r < 0.15) return -(0.03 + rand() * 0.05);
+    if (r < 0.3) return 0.15 + rand() * 0.1;
+    return 0.04 + rand() * 0.06;
+  };
+  const round500 = (v) => Math.max(500, Math.round(v / 500) * 500);
   for (const [brandName, subName, name, harga, qty, base] of PRODUCTS) {
     if (!brandIds[brandName]) brandIds[brandName] = (await Brand.create({ name: brandName })).id;
     const subKey = `${brandName}|${subName}`;
     if (!subIds[subKey]) subIds[subKey] = (await SubBrand.create({ name: subName, brandId: brandIds[brandName] })).id;
     const p = await Product.create({ name, subBrandId: subIds[subKey], hargaPerCarton: harga, qtyPerCarton: qty });
+    const prices = { [THIS_YEAR]: harga };
+    for (let y = THIS_YEAR - 1; y >= THIS_YEAR - 2; y--) prices[y] = round500(prices[y + 1] / (1 + yearlyChange()));
+    for (const [year, h] of Object.entries(prices)) priceRows.push({ productId: p.id, year: Number(year), hargaPerCarton: h });
     products.push({
-      id: p.id, brandId: brandIds[brandName], subBrandId: subIds[subKey], name, harga, idx: products.length,
+      id: p.id, brandId: brandIds[brandName], subBrandId: subIds[subKey], name, harga, prices, idx: products.length,
       base: base || between(25, 90), // produk tanpa data asli → volume kecil
       utama: base > 0,
     });
   }
-  console.log(`[3/7] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user`);
+  await ProductPrice.bulkCreate(priceRows);
+  console.log(`[3/7] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user, ${priceRows.length} harga tahunan (${THIS_YEAR - 2}–${THIS_YEAR})`);
 
   // ---------- Produk yang dijual tiap akun + minat pembeli per produk ----------
   // Produk utama & produk coverage selalu dijual di kedua akun; sisanya dipilih sesuai `carry`
@@ -335,7 +353,7 @@ async function main() {
           ...ids, periodDate: iso(m), totalSales: total, actualSales: actual, loseSales: total - actual,
           performance: Number(((actual / total) * 100).toFixed(2)),
         });
-        const weekly = (total * p.harga * 1.03) / 4; // forecast sedikit di atas permintaan
+        const weekly = (total * p.prices[m.getFullYear()] * 1.03) / 4; // forecast sedikit di atas permintaan, pakai harga tahun itu
         fc.push({
           ...ids, periodDate: iso(m),
           week1: Math.round(weekly * (0.9 + rand() * 0.2)), week2: Math.round(weekly * (0.9 + rand() * 0.2)),
@@ -420,6 +438,55 @@ async function main() {
     statusCount += statuses.length;
   }
   console.log(`[7/7] Coverage: GT ${Object.keys(COVERAGE_GT.stores).length} toko × ${COVERAGE_GT.products.length} produk, MT ${Object.keys(COVERAGE_MT.stores).length} toko × ${MT_TOTAL} produk (${statusCount} status)`);
+
+  // ---------- Activity Log (contoh riwayat 14 hari terakhir, kalau fitur sudah dipasang) ----------
+  if (ActivityLog) {
+    const userRows = await User.findAll();
+    const uid = Object.fromEntries(userRows.map((u) => [u.username, u.id]));
+    const admins = USERS.filter(([, , r]) => r === 'admin').map(([u]) => u);
+    const ACC = { indomaret: 'Indomaret', alfamart: 'Alfamart' };
+    const logs = [];
+    const at = (daysAgo, hour, minute) => { const d = addDays(today, -daysAgo); d.setHours(hour, minute, between(0, 59), 0); return d; };
+    for (let day = 13; day >= 0; day--) {
+      const login = USERS.filter(() => rand() < 0.8);
+      for (const [username] of login) {
+        logs.push({ userId: uid[username], username, action: 'Login', module: 'Login', description: null, createdAt: at(day, between(7, 9), between(0, 59)) });
+      }
+      if (rand() < 0.35) {
+        // Login gagal: kadang password salah (user terdaftar), kadang salah ketik username (disamarkan)
+        if (rand() < 0.6) {
+          const [u] = pick(USERS);
+          const n = between(1, 3);
+          logs.push({ userId: uid[u], username: u, action: 'Login Gagal', module: 'Login', description: n > 1 ? `Password salah · ${n}x percobaan` : 'Password salah', createdAt: at(day, 8, between(0, 59)) });
+        } else {
+          const typo = pick(['ad***n1', 'ma***er', 'us***12', 'st***ff', 'ad***in']);
+          const n = between(1, 4);
+          logs.push({ userId: null, username: typo, action: 'Login Gagal', module: 'Login', description: n > 1 ? `Username tidak terdaftar · ${n}x percobaan` : 'Username tidak terdaftar', createdAt: at(day, 8, between(0, 59)) });
+        }
+      }
+      const changes = between(2, 5);
+      for (let i = 0; i < changes; i++) {
+        const who = pick(admins);
+        const acc = pick(Object.keys(ACC));
+        const p = pick(carried[acc]);
+        const r = rand();
+        const [action, module, description] =
+          r < 0.3 ? ['Tambah', 'Leadtime Delivery', `${p.name} (${ACC[acc]})`]
+          : r < 0.5 ? ['Edit', 'Leadtime Delivery', `${p.name} (${ACC[acc]})`]
+          : r < 0.68 ? ['Tambah', 'Service Level', `${p.name} (${ACC[acc]})`]
+          : r < 0.8 ? ['Edit', 'Stock Distributor', `${p.name} (${ACC[acc]})`]
+          : r < 0.9 ? ['Edit', 'Status Coverage', `${pick(Object.keys(COVERAGE_MT.stores))} — ${pick(COVERAGE_MT.products)}: ${rand() < 0.6 ? 'Terpenuhi' : 'Belum terpenuhi'}`]
+          : ['Tambah', 'Forecast', `${p.name} (${ACC[acc]})`];
+        logs.push({ userId: uid[who], username: who, action, module, description, createdAt: at(day, between(9, 16), between(0, 59)) });
+      }
+    }
+    const now = new Date();
+    const pastLogs = logs.filter((l) => l.createdAt <= now).sort((a, b) => a.createdAt - b.createdAt); // tidak boleh melebihi waktu sekarang
+    logs.length = 0;
+    logs.push(...pastLogs);
+    await ActivityLog.bulkCreate(logs.map((l) => ({ ...l, ipAddress: '127.0.0.1' })));
+    console.log(`      Activity Log: ${logs.length} contoh riwayat 14 hari terakhir`);
+  }
 
   console.log('\nSelesai. Akun:');
   USERS.forEach(([u, pw, role]) => console.log(`  ${u.padEnd(8)} / ${pw.padEnd(10)} (${role})`));

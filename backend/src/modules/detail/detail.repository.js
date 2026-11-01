@@ -3,19 +3,19 @@
  * Layer akses database — semua query support filter 'account'.
  * Stock Distributor: create/update/delete auto-sync kedua account.
  * Leadtime: auto-add Stock Distributor saat status = 'Delivered'.
+ * Harga per karton mengikuti harga tahunan produk (lihat utils/productPrice.util.js).
  */
 const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { fn, col } = require('sequelize');
+const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.util');
 
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
 const includeSubBrand = { model: SubBrand, attributes: ['id', 'name'] };
 const includeProduct  = { model: Product,  attributes: ['id', 'name', 'hargaPerCarton', 'qtyPerCarton'] };
 
-const getHarga = async (productId) => {
-  const p = await Product.findByPk(productId);
-  return p ? parseFloat(p.hargaPerCarton) : 0;
-};
+// Harga per karton sesuai tahun dari tanggal data (kosong = tahun ini)
+const getHarga = async (productId, date) => getPriceForDate(productId, date);
 
 // ── HELPER: Auto-add Stock Distributor (kedua account)
 // Kalau produk udah ada → tambah qty, kalau belum → bikin baru
@@ -27,7 +27,7 @@ const plus24Months = (dateStr) => {
 };
 
 const autoCreateSD = async (data) => {
-  const harga = await getHarga(data.productId);
+  const harga = await getHarga(data.productId, data.eta);
   const qtyAdd = parseInt(data.qtyOrder) || 0;
 
   for (const acc of ['indomaret', 'alfamart']) {
@@ -97,14 +97,14 @@ const findAllStockIndomaret = async ({ brandId, subBrandId, periodDate, account 
   return StockIndomaret.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
 };
 const createStockIndomaret = async (data) => {
-  const harga = await getHarga(data.productId);
+  const harga = await getHarga(data.productId, data.periodDate);
   data.totalValue = (parseInt(data.avgL3m) || 0) * harga;
   return StockIndomaret.create(data);
 };
 const updateStockIndomaret = async (id, data) => {
   const r = await StockIndomaret.findByPk(id);
   if (!r) return null;
-  const harga = await getHarga(data.productId || r.productId);
+  const harga = await getHarga(data.productId || r.productId, data.periodDate || r.periodDate);
   data.totalValue = (parseInt(data.avgL3m ?? r.avgL3m) || 0) * harga;
   return r.update(data);
 };
@@ -117,7 +117,8 @@ const findAllServiceLevel = async ({ brandId, subBrandId, periodDate, account } 
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
   if (account)    where.account    = account;
-  return ServiceLevelPerformance.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
+  const rows = await ServiceLevelPerformance.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
+  return applyYearPrice(rows); // harga per karton = harga tahun dari kolom Date
 };
 const getTotalSalesPerBrand = async () => {
   return ServiceLevelPerformance.findAll({
@@ -143,12 +144,13 @@ const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, accoun
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
   if (account)    where.account    = account;
-  return StockDistributor.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['lastUpdated', 'DESC']] });
+  const rows = await StockDistributor.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['lastUpdated', 'DESC']] });
+  return applyYearPrice(rows);
 };
 
 const createStockDistributor = async (data) => {
   if (!data.periodDate) data.periodDate = new Date().toISOString().split('T')[0]; // tanggal input
-  const harga = await getHarga(data.productId);
+  const harga = await getHarga(data.productId, data.periodDate);
   data.totalValue = (parseInt(data.stockQuantity) || 0) * harga;
   const indomaret = await StockDistributor.create({ ...data, account: 'indomaret' });
   await StockDistributor.create({ ...data, account: 'alfamart' });
@@ -158,7 +160,7 @@ const createStockDistributor = async (data) => {
 const updateStockDistributor = async (id, data) => {
   const r = await StockDistributor.findByPk(id);
   if (!r) return null;
-  const harga = await getHarga(data.productId || r.productId);
+  const harga = await getHarga(data.productId || r.productId, r.periodDate);
   data.totalValue = (parseInt(data.stockQuantity ?? r.stockQuantity) || 0) * harga;
   await r.update(data);
 

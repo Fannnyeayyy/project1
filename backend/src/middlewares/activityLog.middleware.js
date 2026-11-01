@@ -26,6 +26,8 @@ const detailLabel = async (data) => {
 
 // Daftar modul: pola URL → nama modul, model (untuk membaca data sebelum diubah/dihapus), dan cara membuat keterangan
 const MODULES = [
+  { pattern: /^\/api\/master-table\/product\/(\d+)\/prices$/, name: 'Harga Produk', model: Product,
+    label: async (d) => (d.prices ? `${d.name}: ${d.prices.map((p) => p.year).join(', ') || 'semua harga tahunan dihapus'}` : null) },
   { pattern: /^\/api\/master-table\/product(?:\/(\d+))?$/,   name: 'Product',   model: Product,  label: async (d) => d.name },
   { pattern: /^\/api\/master-table\/sub-brand(?:\/(\d+))?$/, name: 'Sub Brand', model: SubBrand, label: async (d) => d.name },
   { pattern: /^\/api\/master-table(?:\/(\d+))?\/?$/,         name: 'Brand',     model: Brand,    label: async (d) => d.name },
