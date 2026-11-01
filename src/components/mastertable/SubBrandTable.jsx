@@ -34,7 +34,7 @@ function SubBrandTable({ subBrands, brands, onEdit, onDelete }) {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "#94a3b8" }} />
           <input
             type="text"
-            placeholder="Cari sub brand atau brand..."
+            placeholder="Search sub brand or brand..."
             value={searchTerm}
             onChange={handleSearch}
             className="w-full pl-9 pr-4 py-2 text-sm rounded-lg outline-none transition-all"
@@ -44,8 +44,8 @@ function SubBrandTable({ subBrands, brands, onEdit, onDelete }) {
           />
         </div>
         <span className="text-xs" style={{ color: "#94a3b8" }}>
-          <strong style={{ color: "#2563eb" }}>{paginatedSubBrands.length}</strong> dari{" "}
-          <strong style={{ color: "#2563eb" }}>{filteredSubBrands.length}</strong> ditampilkan
+          <strong style={{ color: "#2563eb" }}>{paginatedSubBrands.length}</strong> of{" "}
+          <strong style={{ color: "#2563eb" }}>{filteredSubBrands.length}</strong> shown
         </span>
       </div>
 
@@ -55,9 +55,9 @@ function SubBrandTable({ subBrands, brands, onEdit, onDelete }) {
           <thead>
             <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest w-16" style={{ color: "#64748b" }}>No</th>
-              <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Nama Sub Brand</th>
+              <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Sub Brand Name</th>
               <th className="px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Brand</th>
-              <th className="px-6 py-3 text-right text-[11px] font-bold uppercase tracking-widest pr-6" style={{ color: "#64748b" }}>Aksi</th>
+              <th className="px-6 py-3 text-right text-[11px] font-bold uppercase tracking-widest pr-6" style={{ color: "#64748b" }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -109,7 +109,7 @@ function SubBrandTable({ subBrands, brands, onEdit, onDelete }) {
             ) : (
               <tr>
                 <td colSpan="4" className="px-6 py-10 text-center text-sm" style={{ color: "#94a3b8" }}>
-                  {searchTerm ? "Tidak ada sub brand yang sesuai" : "Tidak ada sub brand"}
+                  {searchTerm ? "No matching sub brands" : "No sub brands"}
                 </td>
               </tr>
             )}
@@ -121,7 +121,7 @@ function SubBrandTable({ subBrands, brands, onEdit, onDelete }) {
       {totalPages > 1 && (
         <div className="flex items-center justify-between px-6 py-3" style={{ borderTop: "1px solid #f1f5f9" }}>
           <span className="text-xs" style={{ color: "#94a3b8" }}>
-            Menampilkan {paginatedSubBrands.length} dari {filteredSubBrands.length} entri
+            Showing {paginatedSubBrands.length} of {filteredSubBrands.length} entries
           </span>
           <div className="flex gap-1 items-center">
             <button

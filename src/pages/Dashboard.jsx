@@ -9,6 +9,7 @@ import LeadtimeLoseSales from "../components/dashboard/LeadtimeLoseSales";
 import CoverageOverview from "../components/dashboard/CoverageOverview";
 import ForecastCard from "../components/dashboard/ForecastCard";
 import BrandPerformanceCard from "../components/dashboard/BrandPerformanceCard";
+import NeedsAttention from "../components/dashboard/NeedsAttention";
 
 
 export const fmtM = (n) => {
@@ -17,18 +18,18 @@ export const fmtM = (n) => {
 };
 
 const MONTHS_FULL = [
-  "Januari",
-  "Februari",
-  "Maret",
+  "January",
+  "February",
+  "March",
   "April",
-  "Mei",
-  "Juni",
-  "Juli",
-  "Agustus",
+  "May",
+  "June",
+  "July",
+  "August",
   "September",
-  "Oktober",
+  "October",
   "November",
-  "Desember",
+  "December",
 ];
 
 export default function Dashboard() {
@@ -127,10 +128,12 @@ export default function Dashboard() {
               week3: 0,
               week4: 0,
             };
-          byMonth[month].week1 += Number(fc.week1) || 0;
-          byMonth[month].week2 += Number(fc.week2) || 0;
-          byMonth[month].week3 += Number(fc.week3) || 0;
-          byMonth[month].week4 += Number(fc.week4) || 0;
+          // week1–4 are stored in cartons → multiply by that year's price per carton (from the backend)
+          const harga = Number((fc.product || fc.Product)?.hargaPerCarton) || 0;
+          byMonth[month].week1 += (Number(fc.week1) || 0) * harga;
+          byMonth[month].week2 += (Number(fc.week2) || 0) * harga;
+          byMonth[month].week3 += (Number(fc.week3) || 0) * harga;
+          byMonth[month].week4 += (Number(fc.week4) || 0) * harga;
         });
         const mapped = Object.values(byMonth)
           .sort(
@@ -259,7 +262,7 @@ export default function Dashboard() {
             Number((r.Product || r.product)?.hargaPerCarton || 0),
         0,
       );
-      const label = new Date(month + "-01").toLocaleDateString("id-ID", {
+      const label = new Date(month + "-01").toLocaleDateString("en-GB", {
         month: "short",
         year: "numeric",
       });
@@ -303,7 +306,7 @@ export default function Dashboard() {
                 className="text-sm font-semibold outline-none bg-transparent"
                 style={{ color: "#1e293b", cursor: "pointer" }}
               >
-                <option value="">Semua Tahun</option>
+                <option value="">All Years</option>
                 {availableYears.map((y) => (
                   <option key={y} value={y}>
                     {y}
@@ -325,7 +328,7 @@ export default function Dashboard() {
                 }}
               >
                 <option value="">
-                  {selectedYear ? "Semua Bulan" : "— Pilih Tahun dulu —"}
+                  {selectedYear ? "All Months" : "— Select a year first —"}
                 </option>
                 {[...monthsForYear].sort().map((m) => {
                   const idx = parseInt(m.split("-")[1]) - 1;
@@ -380,6 +383,11 @@ export default function Dashboard() {
               activePrefix={activePrefix}
               fmtM={fmtM}
             />
+          </div>
+
+          {/* Needs Attention: stok mau expire, produk Lower, pengiriman Delayed */}
+          <div className="mt-5">
+            <NeedsAttention leadtimes={leadtimes} loading={loading} />
           </div>
         </main>
       </div>

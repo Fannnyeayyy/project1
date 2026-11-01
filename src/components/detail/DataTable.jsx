@@ -3,7 +3,7 @@
  * Tabel data dengan search, pagination, tombol Edit/Delete, dan Export Excel.
  */
 import { useState, useEffect, useMemo } from "react";
-import { Search, ChevronLeft, ChevronRight, Edit, Trash2, Download, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Edit, Trash2, Download, ArrowUp, ArrowDown, ArrowUpDown, X } from "lucide-react";
 import { exportToExcel, toText } from "../../utils/exportExcel";
 
 // Nilai pembanding untuk sort — memakai teks yang tampil di layar,
@@ -31,8 +31,9 @@ function DataTable({
   color,
   isAdmin = true,
   exportName,
+  initialSearch = "",
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
   const perPage = 7;
 
@@ -148,17 +149,28 @@ function DataTable({
               setSearch(e.target.value);
               setPage(1);
             }}
-            className="w-full pl-8 pr-4 py-2 text-sm rounded-lg outline-none"
+            className="w-full pl-8 pr-8 py-2 text-sm rounded-lg outline-none"
             style={{
-              border: "1px solid #e2e8f0",
-              background: "white",
+              border: `1px solid ${search ? "#93c5fd" : "#e2e8f0"}`,
+              background: search ? "#f8fbff" : "white",
               color: "#1e293b",
             }}
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => { setSearch(""); setPage(1); }}
+              title="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md"
+              style={{ color: "#94a3b8" }}
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs" style={{ color: "#94a3b8" }}>
-            <strong style={{ color }}>{filtered.length}</strong> entri
+            <strong style={{ color }}>{filtered.length}</strong> {filtered.length === 1 ? "entry" : "entries"}
           </span>
           <button
             onClick={() => exportToExcel({ columns, data: sorted, fileName: exportName, sheetName: exportName })}
@@ -208,7 +220,7 @@ function DataTable({
                         type="button"
                         onClick={() => toggleSort(col.key)}
                         className="inline-flex items-center gap-1 uppercase tracking-widest font-bold"
-                        title="Klik untuk mengurutkan"
+                        title="Click to sort"
                       >
                         {col.label}
                         {sort.key === col.key ? (

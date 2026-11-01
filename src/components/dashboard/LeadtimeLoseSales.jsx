@@ -9,7 +9,7 @@ const STATUSES = [
 function LeadtimeCard({ leadtimes }) {
   return (
     <div className="bg-white rounded-xl px-5 py-4 flex flex-col" style={{ border: "1px solid #e2e8f0" }}>
-      <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: "#94a3b8" }}>Status Leadtime</p>
+      <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: "#94a3b8" }}>Leadtime Status</p>
       <div className="grid grid-cols-3 gap-2 flex-1 items-center">
         {STATUSES.map(({ status, color, bg, Icon }) => {
           const count = leadtimes.filter(l => l.status === status).length;
@@ -51,7 +51,7 @@ function TopLoseCard({ topLose, fmtM }) {
               </div>
             </div>
           );
-        }) : <p className="text-xs" style={{ color: "#94a3b8" }}>Belum ada data</p>}
+        }) : <p className="text-xs" style={{ color: "#94a3b8" }}>No data yet</p>}
       </div>
     </div>
   );

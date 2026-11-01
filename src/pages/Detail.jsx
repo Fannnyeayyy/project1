@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useLocation } from "react-router";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 import DeleteConfirmation from "../components/DeleteConfirmation";
@@ -36,7 +36,12 @@ import api from "../services/api";
 
 function Detail({ account = "indomaret" }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState("leadtime");
+  const location = useLocation();
+  // Tab awal bisa dikirim dari halaman lain (misalnya panel Needs Attention di Dashboard)
+  const [activeTab, setActiveTab] = useState(location.state?.tab || "leadtime");
+  // Pencarian awal dari Dashboard (nama produk) — hanya dipakai di tab yang dibuka pertama kali
+  const [jumpSearch, setJumpSearch] = useState(location.state?.search || "");
+  const selectTab = (key) => { setActiveTab(key); setJumpSearch(""); };
   const navigate = useNavigate();
 
   const [brands, setBrands] = useState([]);
@@ -172,7 +177,7 @@ function Detail({ account = "indomaret" }) {
       ),
     );
     } catch (e) {
-      showToast("error", "Gagal memuat data. Periksa koneksi ke server.");
+      showToast("error", "Failed to load data. Check your connection to the server.");
     } finally {
       setLoading(false);
     }
@@ -210,7 +215,7 @@ function Detail({ account = "indomaret" }) {
     const payload = { ...data, account };
     const result = id ? await editFn(id, payload) : await addFn(payload);
     if (result.success) {
-      showToast("success", id ? `${label} diupdate!` : `${label} ditambahkan!`);
+      showToast("success", id ? `${label} updated!` : `${label} added!`);
       closeForm(type);
       fetchAll();
     } else showToast("error", result.message);
@@ -302,7 +307,7 @@ function Detail({ account = "indomaret" }) {
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col">
           {/* Summary Cards */}
-          <SummaryCards tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
+          <SummaryCards tabs={tabs} activeTab={activeTab} onSelect={selectTab} />
 
           {/* Table Card */}
           <div
@@ -328,8 +333,8 @@ function Detail({ account = "indomaret" }) {
                     {current.label}
                   </span>
                   <p className="text-xs" style={{ color: "#94a3b8" }}>
-                    {current.data.length} total entri
-                    {current.readOnly && " · dihitung otomatis dari Service Level"}
+                    {current.data.length} total entries
+                    {current.readOnly && " · calculated automatically from Service Level"}
                   </p>
                 </div>
               </div>
@@ -360,6 +365,8 @@ function Detail({ account = "indomaret" }) {
               </div>
             </div>
             <DataTable
+              key={current.key}
+              initialSearch={jumpSearch}
               columns={current.columns}
               data={current.data}
               loading={loading}
@@ -437,7 +444,7 @@ function Detail({ account = "indomaret" }) {
         isOpen={deleteModal.open}
         onConfirm={confirmDelete}
         onCancel={closeDelete}
-        item="data ini"
+        item="this data"
       />
       <Toast
         isOpen={toast.isOpen}

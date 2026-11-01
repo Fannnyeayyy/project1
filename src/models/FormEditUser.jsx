@@ -4,7 +4,7 @@ import { useFormValidation, v } from "../hooks/useFormValidation";
 
 const RULES = {
   username: v.required('Username'),
-  password: (val) => val && val.length > 0 && val.length < 6 ? 'Password minimal 6 karakter' : null,
+  password: (val) => val && val.length > 0 && val.length < 6 ? 'Password must be at least 6 characters' : null,
   role:     v.required('Role'),
 };
 const ic = (err) => ({ border: `1px solid ${err ? '#ef4444' : '#e2e8f0'}`, borderRadius: 8, padding: "8px 12px", fontSize: 14, color: "#1e293b", width: "100%", outline: "none", background: "white" });
@@ -53,9 +53,9 @@ function FormEditUser({ isOpen, onClose, onSubmit, editData }) {
           </div>
           <div>
             <label style={ls}>
-              Password Baru
+              New Password
               <span style={{ color: "#94a3b8", fontWeight: 400, textTransform: "none", marginLeft: 6 }}>
-                (kosongkan jika tidak diganti)
+                (leave blank to keep current)
               </span>
             </label>
             <div style={{ position: "relative" }}>
@@ -80,10 +80,10 @@ function FormEditUser({ isOpen, onClose, onSubmit, editData }) {
           </div>
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 py-2 rounded-lg text-sm font-semibold"
-              style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Batal</button>
+              style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Cancel</button>
             <button type="submit" disabled={loading} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
               style={{ background: "#2563eb" }}>
-              {loading ? "Menyimpan..." : "Simpan Perubahan"}
+              {loading ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
