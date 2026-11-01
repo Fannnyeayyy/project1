@@ -191,10 +191,14 @@ const addMonths = (d, n) => { const x = new Date(d); x.setMonth(x.getMonth() + n
 const today = new Date();
 today.setHours(12, 0, 0, 0);
 
-// Bulan data: Januari tahun lalu s/d bulan ini
+// Bulan data: Januari 2 tahun lalu s/d bulan ini
+// (Product Performance membandingkan kuartal yang sama tahun lalu, jadi baris tahun lalu juga butuh pembanding)
 const MONTHS = [];
-for (let d = new Date(today.getFullYear() - 1, 0, 1, 12); d <= today; d = addMonths(d, 1)) MONTHS.push(new Date(d));
+for (let d = new Date(today.getFullYear() - 2, 0, 1, 12); d <= today; d = addMonths(d, 1)) MONTHS.push(new Date(d));
 const currentQuarter = Math.floor(today.getMonth() / 3);
+// Kuartal terakhir yang SUDAH SELESAI (lintas tahun) → dipakai Product Performance untuk status
+const quarterNo = (d) => d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
+const lastDoneQuarter = today.getFullYear() * 4 + currentQuarter - 1;
 
 // Pola musiman (pengali penjualan per bulan, Jan..Des): Ramadan/Lebaran & akhir tahun naik
 const SEASON = [0.95, 1.05, 1.2, 1.25, 1.0, 0.9, 0.9, 0.95, 1.0, 1.0, 1.1, 1.2];
@@ -204,7 +208,7 @@ const SEASON = [0.95, 1.05, 1.2, 1.25, 1.0, 0.9, 0.9, 0.95, 1.0, 1.0, 1.1, 1.2];
 //   fill     : rentang pemenuhan order normal (service level)
 //   onTime   : peluang pengiriman tiba tepat (Delivered)
 //   leadtime : jumlah data pengiriman 12 bulan terakhir
-//   trendSet : pola tren kuartal berjalan → status Product Performance berbeda
+//   trendSet : pola tren kuartal terakhir yang selesai → status Product Performance berbeda
 const ACCOUNTS = {
   indomaret: { scale: 1, carry: 1, fill: [0.84, 0.98], onTime: 0.86, leadtime: 80, trendSet: [0.5, 0.55, 0.9, 1, 1, 1.05, 1.1, 1.6, 1.8, 1] },
   alfamart:  { scale: 0.75, carry: 0.55, fill: [0.8, 0.96], onTime: 0.74, leadtime: 70, trendSet: [1, 1.7, 0.6, 1, 1.4, 0.95, 0.5, 1.05, 1, 1.9] },
@@ -298,9 +302,9 @@ async function main() {
   const baseSales = (account, p, m, idx) => {
     const cfg = ACCOUNTS[account];
     const growth = 0.9 + idx * 0.008;
-    const isCurrentQuarter = m.getFullYear() === today.getFullYear() && Math.floor(m.getMonth() / 3) === currentQuarter;
+    const isTrendQuarter = quarterNo(m) === lastDoneQuarter;
     return Math.max(1, Math.round(p.base * cfg.scale * p.affinity * SEASON[m.getMonth()] * growth
-      * (isCurrentQuarter ? p.trend : 1) * (0.92 + rand() * 0.16)));
+      * (isTrendQuarter ? p.trend : 1) * (0.92 + rand() * 0.16)));
   };
   const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
@@ -353,11 +357,12 @@ async function main() {
           ...ids, periodDate: iso(m), totalSales: total, actualSales: actual, loseSales: total - actual,
           performance: Number(((actual / total) * 100).toFixed(2)),
         });
-        const weekly = (total * p.prices[m.getFullYear()] * 1.03) / 4; // forecast sedikit di atas permintaan, pakai harga tahun itu
+        // Forecast dalam KARTON per minggu (sedikit di atas permintaan); nilai Rp dihitung aplikasi pakai harga tahun itu
+        const weekly = (total * 1.03) / 4;
         fc.push({
           ...ids, periodDate: iso(m),
-          week1: Math.round(weekly * (0.9 + rand() * 0.2)), week2: Math.round(weekly * (0.9 + rand() * 0.2)),
-          week3: Math.round(weekly * (0.9 + rand() * 0.2)), week4: Math.round(weekly * (0.9 + rand() * 0.2)),
+          week1: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))), week2: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))),
+          week3: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))), week4: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))),
         });
       });
     }

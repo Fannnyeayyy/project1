@@ -18,7 +18,7 @@ const PerformanceStatus = ({ status, growth, compared }) => {
   const pct = `${growth > 0 ? "+" : ""}${growth}%`;
   return (
     <span
-      title={`${compared}: ${pct} (rata-rata per bulan)`}
+      title={`${compared}: ${pct}`}
       className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap"
       style={{ background: st.bg, color: st.color }}
     >
@@ -50,6 +50,16 @@ const ExpiryDate = ({ value }) => {
     </span>
   );
 };
+
+// "2026-11-01" → "November 2026" (Forecast cukup bulan & tahun)
+const fmtMonth = (v) => {
+  if (!v) return "—";
+  const [y, m] = String(v).slice(0, 7).split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+};
+
+// Harga per karton baris ini (dari backend sudah disesuaikan dengan tahun di kolom Date)
+const hargaOf = (r) => Number((r.product || r.Product)?.hargaPerCarton || 0);
 
 export const DETAIL_COLUMNS = {
   leadtime: [
@@ -197,10 +207,11 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => (r.product || r.Product)?.name ?? "—",
     },
-    { key: "week1", label: "Week 1", render: (v) => fmtRp(v) },
-    { key: "week2", label: "Week 2", render: (v) => fmtRp(v) },
-    { key: "week3", label: "Week 3", render: (v) => fmtRp(v) },
-    { key: "week4", label: "Week 4", render: (v) => fmtRp(v) },
+    // Week 1–4 disimpan dalam karton, ditampilkan dalam Rupiah (karton × harga per karton tahun itu)
+    { key: "week1", sortable: true, label: "Week 1", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
+    { key: "week2", sortable: true, label: "Week 2", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
+    { key: "week3", sortable: true, label: "Week 3", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
+    { key: "week4", sortable: true, label: "Week 4", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
     {
       key: "total",
       sortable: true,
@@ -208,10 +219,10 @@ export const DETAIL_COLUMNS = {
       // Jumlah Week 1–4 (dihitung di tampilan, tidak disimpan di database)
       render: (_, r) => (
         <span style={{ fontWeight: 600, color: "#1e293b" }}>
-          {fmtRp(["week1", "week2", "week3", "week4"].reduce((sum, k) => sum + Number(r[k] || 0), 0))}
+          {fmtRp(["week1", "week2", "week3", "week4"].reduce((sum, k) => sum + Number(r[k] || 0), 0) * hargaOf(r))}
         </span>
       ),
     },
-    { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtDate(v) },
+    { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtMonth(v) },
   ],
 };

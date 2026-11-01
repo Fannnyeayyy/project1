@@ -193,16 +193,20 @@ const findAllForecast = async ({ brandId, subBrandId, productId, periodDate, acc
   if (productId)  where.productId  = parseInt(productId);
   if (periodDate) where.periodDate = periodDate;
   if (account)    where.account    = account;
-  return Forecast.findAll({
+  const rows = await Forecast.findAll({
     where,
     include: [includeBrand, includeSubBrand, includeProduct],
     order: [['periodDate', 'DESC']]
   });
+  return applyYearPrice(rows); // week1–4 disimpan dalam KARTON, nilai Rp = karton × harga tahun di kolom Date
 };
-const getLatestForecastPerBrand = async () => Forecast.findAll({
-  include: [includeBrand, includeSubBrand, includeProduct],
-  order: [['periodDate', 'DESC']]
-});
+const getLatestForecastPerBrand = async () => {
+  const rows = await Forecast.findAll({
+    include: [includeBrand, includeSubBrand, includeProduct],
+    order: [['periodDate', 'DESC']]
+  });
+  return applyYearPrice(rows);
+};
 const createForecast = async (data) => Forecast.create(data);
 const updateForecast = async (id, data) => { const r = await Forecast.findByPk(id); return r ? r.update(data) : null; };
 const deleteForecast = async (id) => Forecast.destroy({ where: { id } });
