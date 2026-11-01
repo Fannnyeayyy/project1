@@ -98,7 +98,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label style={ls}>Stock Qty (Karton) <span style={{color:"#ef4444"}}>*</span></label>
+              <label style={ls}>Stock Qty <span style={{color:"#ef4444"}}>*</span></label>
               <input type="number" value={form.stockQuantity} onChange={e => set('stockQuantity', e.target.value)} placeholder="0" style={ic(errors.stockQuantity)} min="0" />
               <Err msg={errors.stockQuantity} />
             </div>

@@ -216,7 +216,7 @@ function FormLeadtime({
 
           <div>
             <label style={ls}>
-              Qty Order (Karton) <span style={{ color: "#ef4444" }}>*</span>
+              Qty Order<span style={{ color: "#ef4444" }}>*</span>
             </label>
             <input
               type="number"

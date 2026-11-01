@@ -69,7 +69,7 @@ export const DETAIL_COLUMNS = {
       label: "Product",
       render: (_, r) => r.product?.name ?? "—",
     },
-    { key: "qtyOrder", sortable: true, label: "Qty Order (Karton)" },
+    { key: "qtyOrder", sortable: true, label: "Qty Order" },
     {
       key: "tanggalKeluarPabrik",
       sortable: true,

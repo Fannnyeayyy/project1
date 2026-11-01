@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck, ScrollText } from "lucide-react";
 
 // Identitas aplikasi — ubah di sini kalau ingin ganti nama
-const APP_NAME    = "DistriTrack";
+const APP_NAME    = "Distributor";
 const COMPANY     = "PT Tiga Mutiara Prima";
 const APP_VERSION = "v1.0";
 
