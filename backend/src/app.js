@@ -1,18 +1,16 @@
-/**
- * app.js
- * Entry point konfigurasi Express.
- * Di sini semua middleware global (cors, json parser, activity log) dan
- * routing utama didaftarkan. Tambahkan route baru di sini.
- */
 const express = require('express');
 const cors = require('cors');
 const { activityLogger } = require('./middlewares/activityLog.middleware');
 const app = express();
 
 // Hanya frontend yang terdaftar di .env (CORS_ORIGIN) yang boleh memanggil API ini
-app.use(cors({
-  origin: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(','),
-}));
+// Spasi, tanda kutip, dan "/" di belakang dibersihkan otomatis supaya tidak salah cocok
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/^["']|["']$/g, '').replace(/\/$/g, ''))
+  .filter(Boolean);
+console.log('[CORS] Frontend yang diizinkan:', allowedOrigins.join(', '));
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Catat otomatis setiap tambah / edit / hapus yang berhasil
