@@ -201,6 +201,17 @@ export const DETAIL_COLUMNS = {
     { key: "week2", label: "Week 2", render: (v) => fmtRp(v) },
     { key: "week3", label: "Week 3", render: (v) => fmtRp(v) },
     { key: "week4", label: "Week 4", render: (v) => fmtRp(v) },
-    { key: "periodDate", sortable: true, label: "Period" },
+    {
+      key: "total",
+      sortable: true,
+      label: "Total",
+      // Jumlah Week 1–4 (dihitung di tampilan, tidak disimpan di database)
+      render: (_, r) => (
+        <span style={{ fontWeight: 600, color: "#1e293b" }}>
+          {fmtRp(["week1", "week2", "week3", "week4"].reduce((sum, k) => sum + Number(r[k] || 0), 0))}
+        </span>
+      ),
+    },
+    { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtDate(v) },
   ],
 };
