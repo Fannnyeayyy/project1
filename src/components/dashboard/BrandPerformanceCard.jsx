@@ -1,35 +1,48 @@
+/**
+ * BrandPerformanceCard.jsx
+ * Actual Sales vs Lose Sales satu brand selama 3 bulan (berakhir di bulan yang dipilih di filter).
+ * Data gabungan Indomaret + Alfamart, dari Service Level.
+ */
 import { TrendingUp, TrendingDown } from "lucide-react";
+
+// Rp 13.091.022.000 → "Rp 13.09 B" (nilai lengkap muncul saat kursor diarahkan)
+const compactRp = (n) => {
+  const v = Number(n || 0);
+  const abs = Math.abs(v);
+  if (abs >= 1e12) return `Rp ${(v / 1e12).toFixed(2)} T`;
+  if (abs >= 1e9) return `Rp ${(v / 1e9).toFixed(2)} B`;
+  if (abs >= 1e6) return `Rp ${(v / 1e6).toFixed(1)} M`;
+  return `Rp ${v.toLocaleString("id-ID")}`;
+};
 
 export default function BrandPerformanceCard({
   brands, selectedBrand, onSelectBrand,
   subBrandChart,
-  totalActualSelected, totalLoseSelected, totalLabel,
   activePrefix = "",
   fmtM,
 }) {
-  const maxValue = Math.max(...subBrandChart.map(d => d.actual), 1);
+  const maxValue = Math.max(...subBrandChart.map((d) => d.actual + d.lose), 1);
 
-  const growth = subBrandChart.length >= 2
-    ? (((subBrandChart.at(-1)?.actual - subBrandChart[0]?.actual) / (subBrandChart[0]?.actual || 1)) * 100).toFixed(1)
-    : null;
-  const isPositive = parseFloat(growth) >= 0;
+  // Pertumbuhan bulan terakhir di grafik dibanding bulan sebelumnya
+  const last = subBrandChart.at(-1);
+  const prev = subBrandChart.at(-2);
+  const growth = last && prev && prev.actual > 0 ? ((last.actual - prev.actual) / prev.actual) * 100 : null;
+  const isPositive = growth !== null && growth >= 0;
 
-  // Cek apakah bulan ini sesuai filter aktif
-  const isActive = (month) => {
-    if (!activePrefix) return false;
-    return month?.startsWith(activePrefix);
-  };
+  const isActive = (month) => (activePrefix ? month?.startsWith(activePrefix) : false);
+  const losePct = (d) => (d.actual + d.lose > 0 ? (d.lose / (d.actual + d.lose)) * 100 : 0);
 
   return (
     <div className="bg-white rounded-xl overflow-hidden flex flex-col h-full" style={{ border: "1px solid #e2e8f0" }}>
 
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: "1px solid #f1f5f9" }}>
-        <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>
-          Brand Performance
-        </span>
+        <div>
+          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Brand Performance</span>
+          <p className="text-[11px]" style={{ color: "#94a3b8" }}>Last 3 months · Indomaret + Alfamart</p>
+        </div>
         <div className="flex gap-1.5">
-          {brands.map(b => (
+          {brands.map((b) => (
             <button
               key={b.name}
               onClick={() => onSelectBrand(b.name)}
@@ -49,51 +62,42 @@ export default function BrandPerformanceCard({
       <div className="p-6 flex-1 flex flex-col">
         {subBrandChart.length > 0 ? (
           <>
-            {/* Bar Chart */}
-            <div className="flex items-end gap-5 mb-4 flex-1" style={{ minHeight: "260px" }}>
-              {subBrandChart.map(({ label, actual, lose, month }) => {
-                const actualPct = (actual / maxValue) * 100;
-                const losePct   = (lose   / maxValue) * 100;
-                const active    = isActive(month);
+            {/* Grafik batang: Actual & Lose berdampingan, skala sama (0 → nilai terbesar) */}
+            <div className="flex items-end gap-5 mb-3 flex-1" style={{ minHeight: "220px" }}>
+              {subBrandChart.map((d) => {
+                const active = isActive(d.month);
                 return (
-                  <div key={label} className="flex-1 flex flex-col items-center justify-end h-full gap-2">
-                    <span className="text-xs font-semibold" style={{ color: active ? "#2563eb" : "#64748b" }}>
-                      {fmtM(actual)}
+                  <div key={d.month} className="flex-1 flex flex-col items-center justify-end h-full gap-2">
+                    <span className="text-xs font-bold whitespace-nowrap" title={fmtM(d.actual)}
+                      style={{ color: active ? "#2563eb" : "#475569" }}>
+                      {compactRp(d.actual)}
                     </span>
-                    <div className="w-full flex gap-1 items-end" style={{ flex: 1 }}>
-                      <div className="flex-1 flex items-end" style={{ height: "100%" }}>
+                    <div className="w-full flex gap-1.5 items-end" style={{ flex: 1 }}>
+                      <div className="flex-1 flex items-end h-full">
                         <div
-                          className="w-full rounded-t-lg transition-all duration-500"
+                          className="w-full rounded-t-md transition-all duration-500"
+                          title={`Actual: ${fmtM(d.actual)}`}
                           style={{
-                            height: `${actualPct}%`,
-                            minHeight: "32px",
-                            background: active
-                              ? "linear-gradient(180deg, #60a5fa, #2563eb)"
-                              : "linear-gradient(180deg, #bfdbfe, #93c5fd)",
-                            boxShadow: active ? "0 0 0 2px #dbeafe" : "none",
+                            height: `${(d.actual / maxValue) * 100}%`,
+                            minHeight: d.actual > 0 ? 4 : 0,
+                            background: active ? "linear-gradient(180deg, #60a5fa, #2563eb)" : "linear-gradient(180deg, #bfdbfe, #93c5fd)",
                           }}
                         />
                       </div>
-                      <div className="flex-1 flex items-end" style={{ height: "100%" }}>
+                      <div className="flex-1 flex items-end h-full">
                         <div
-                          className="w-full rounded-t-lg transition-all duration-500"
+                          className="w-full rounded-t-md transition-all duration-500"
+                          title={`Lose: ${fmtM(d.lose)}`}
                           style={{
-                            height: `${losePct}%`,
-                            minHeight: lose > 0 ? "24px" : "0px",
-                            background: active
-                              ? "linear-gradient(180deg, #fca5a5, #ef4444)"
-                              : "linear-gradient(180deg, #fecaca, #fca5a5)",
+                            height: `${(d.lose / maxValue) * 100}%`,
+                            minHeight: d.lose > 0 ? 4 : 0,
+                            background: active ? "linear-gradient(180deg, #fca5a5, #ef4444)" : "linear-gradient(180deg, #fecaca, #fca5a5)",
                           }}
                         />
                       </div>
                     </div>
-                    {/* Label bulan — bold & biru kalau aktif */}
-                    <span className="text-xs font-medium" style={{
-                      color: active ? "#2563eb" : "#94a3b8",
-                      fontWeight: active ? 700 : 500,
-                    }}>
-                      {label}
-                      {active && <span style={{ display: "block", width: 4, height: 4, borderRadius: "50%", background: "#2563eb", margin: "2px auto 0" }} />}
+                    <span className="text-xs whitespace-nowrap" style={{ color: active ? "#2563eb" : "#94a3b8", fontWeight: active ? 700 : 500 }}>
+                      {d.label}
                     </span>
                   </div>
                 );
@@ -112,45 +116,39 @@ export default function BrandPerformanceCard({
               </div>
             </div>
 
-            {/* Ringkasan bawah */}
+            {/* Ringkasan per bulan */}
             <div className="pt-4" style={{ borderTop: "1px solid #f1f5f9" }}>
               <div className="flex items-center justify-between mb-3">
-                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "#94a3b8" }}>
-                  Ringkasan per Bulan
-                </p>
+                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "#94a3b8" }}>Monthly Summary</p>
                 {growth !== null && (
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg"
-                    style={{ background: isPositive ? "#d1fae5" : "#fee2e2" }}>
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: isPositive ? "#d1fae5" : "#fee2e2" }}
+                    title={`${last.label} vs ${prev.label}`}>
                     {isPositive
                       ? <TrendingUp size={12} style={{ color: "#10b981" }} />
                       : <TrendingDown size={12} style={{ color: "#ef4444" }} />}
                     <span className="text-xs font-bold" style={{ color: isPositive ? "#10b981" : "#ef4444" }}>
-                      {isPositive ? "+" : ""}{growth}%
+                      {isPositive ? "+" : ""}{growth.toFixed(1)}%
                     </span>
+                    <span className="text-[11px]" style={{ color: isPositive ? "#059669" : "#dc2626" }}>vs {prev.label}</span>
                   </div>
                 )}
               </div>
-              <div className="flex gap-3">
-                {subBrandChart.map(({ label, actual, lose, month }) => {
-                  const active = isActive(month);
+              <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${subBrandChart.length}, minmax(0, 1fr))` }}>
+                {subBrandChart.map((d) => {
+                  const active = isActive(d.month);
                   return (
-                    <div key={label} className="flex-1 rounded-xl p-3 transition-all"
-                      style={{
-                        background: active ? "#eff6ff" : "#f8fafc",
-                        border: `1px solid ${active ? "#bfdbfe" : "#f1f5f9"}`,
-                      }}>
-                      <p className="text-[10px] font-bold uppercase tracking-wider mb-2"
-                        style={{ color: active ? "#2563eb" : "#94a3b8" }}>
-                        {label}
+                    <div key={d.month} className="rounded-xl p-3"
+                      style={{ background: active ? "#eff6ff" : "#f8fafc", border: `1px solid ${active ? "#bfdbfe" : "#f1f5f9"}` }}>
+                      <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: active ? "#2563eb" : "#94a3b8" }}>
+                        {d.label}
                       </p>
-                      <div className="flex items-center gap-1 mb-1">
-                        <div style={{ width: 6, height: 6, borderRadius: 2, background: "linear-gradient(180deg,#60a5fa,#2563eb)", flexShrink: 0 }} />
-                        <p className="text-xs font-bold" style={{ color: "#1e293b" }}>{fmtM(actual)}</p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <div style={{ width: 6, height: 6, borderRadius: 2, background: "linear-gradient(180deg,#fca5a5,#ef4444)", flexShrink: 0 }} />
-                        <p className="text-xs font-semibold" style={{ color: "#ef4444" }}>{fmtM(lose)}</p>
-                      </div>
+                      <p className="text-sm font-bold whitespace-nowrap" style={{ color: "#1e293b" }} title={`Actual: ${fmtM(d.actual)}`}>
+                        {compactRp(d.actual)}
+                      </p>
+                      <p className="text-xs font-semibold whitespace-nowrap" style={{ color: "#ef4444" }} title={`Lose: ${fmtM(d.lose)}`}>
+                        {compactRp(d.lose)} lose
+                      </p>
+                      <p className="text-[11px] mt-1" style={{ color: "#94a3b8" }}>{losePct(d).toFixed(1)}% of demand</p>
                     </div>
                   );
                 })}
@@ -159,7 +157,7 @@ export default function BrandPerformanceCard({
           </>
         ) : (
           <div className="flex-1 flex items-center justify-center">
-            <p className="text-sm" style={{ color: "#94a3b8" }}>Belum ada data</p>
+            <p className="text-sm" style={{ color: "#94a3b8" }}>No data yet</p>
           </div>
         )}
       </div>

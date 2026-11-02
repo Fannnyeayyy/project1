@@ -12,6 +12,8 @@ import BrandPerformanceCard from "../components/dashboard/BrandPerformanceCard";
 import NeedsAttention from "../components/dashboard/NeedsAttention";
 
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export const fmtM = (n) => {
   const num = Number(n || 0);
   return `Rp ${num.toLocaleString("id-ID")}`;
@@ -239,13 +241,16 @@ export default function Dashboard() {
     const filtered = serviceLevel.filter(
       (r) => r.brandId === brandObj.id || r.Brand?.id === brandObj.id,
     );
-    const allMonths = [
-      ...new Set(
-        filtered.map((r) => r.periodDate?.slice(0, 7)).filter(Boolean),
-      ),
-    ]
-      .sort()
-      .slice(-3);
+    // 3 bulan yang berakhir di bulan yang dipilih di filter
+    // (tidak pilih bulan → bulan terakhir di tahun yang dipilih / bulan terakhir yang ada datanya)
+    const monthsWithData = [
+      ...new Set(filtered.map((r) => r.periodDate?.slice(0, 7)).filter(Boolean)),
+    ].sort();
+    const endMonth =
+      selectedMonth ||
+      (selectedYear ? monthsWithData.filter((m) => m.startsWith(selectedYear)).at(-1) : monthsWithData.at(-1)) ||
+      "";
+    const allMonths = monthsWithData.filter((m) => m <= endMonth).slice(-3);
     const chart = allMonths.map((month) => {
       const rows = filtered.filter((r) => r.periodDate?.startsWith(month));
       const actual = rows.reduce(
@@ -262,10 +267,8 @@ export default function Dashboard() {
             Number((r.Product || r.product)?.hargaPerCarton || 0),
         0,
       );
-      const label = new Date(month + "-01").toLocaleDateString("en-GB", {
-        month: "short",
-        year: "numeric",
-      });
+      const [y, m] = month.split("-").map(Number);
+      const label = `${MONTHS_SHORT[m - 1]} ${y}`;
       return { label, actual, lose, month };
     });
     const last = chart.at(-1);
@@ -276,7 +279,7 @@ export default function Dashboard() {
       chart,
       max: Math.max(...chart.map((d) => d.actual), 1),
     };
-  }, [selectedBrand, brands, serviceLevel]);
+  }, [selectedBrand, brands, serviceLevel, selectedMonth, selectedYear]);
 
   const handleForecastNav = (dir) => {
     const newIdx = forecastIndex + dir;
