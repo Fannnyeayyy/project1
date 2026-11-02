@@ -372,11 +372,14 @@ async function main() {
   console.log(`[5/7] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; Indomaret ${carried.indomaret.length} produk, Alfamart ${carried.alfamart.length} produk)`);
 
   // ---------- Stock Distributor (stok gudang distributor → SAMA untuk Indomaret & Alfamart) ----------
-  // Stok = barang masuk (leadtime Delivered 2 bulan terakhir, kedua akun) + sisa stok lama − sebagian sudah terjual.
-  // Expire Date = tanggal barang terakhir masuk + 24 bulan (sama dengan aturan di aplikasi).
-  // Produk yang lama tidak ada kiriman = stok lama → expire date lebih dekat.
+  // Stok dicatat PER BATCH (produk + expire date), sama seperti aturan di aplikasi:
+  //   - tiap kiriman Delivered 9 bulan terakhir = 1 batch, expire date = tanggal masuk (ETA) + 24 bulan
+  //   - sisa stok lama = batch tersendiri dengan expire date lebih dekat
+  //   - pakai prinsip FEFO: batch yang expire duluan sudah lebih banyak terjual,
+  //     jadi sisa stok paling banyak ada di batch terbaru
+  // Produk slow moving (6 bulan terakhir tidak dapat kiriman) → stok lama dengan expire date dekat.
   const sd = [];
-  const twoMonthsAgo = addDays(today, -60);
+  const nineMonthsAgo = addMonths(today, -9);
   const sixMonthsAgo = addMonths(today, -6);
   const stockInfo = products.map((p) => {
     const sold = sl.filter((r) => r.productId === p.id);
@@ -393,23 +396,45 @@ async function main() {
     .slice(0, 8)
     .map((x) => x.p.id));
 
-  for (const { p, avgL3m, delivered, lastIn } of stockInfo) {
-    const recentIn = delivered.filter((x) => new Date(x.eta) >= twoMonthsAgo).reduce((s, x) => s + x.qtyOrder, 0);
-    const stock = Math.max(0, Math.round(recentIn * (0.25 + rand() * 0.35) + avgL3m * (0.3 + rand() * 0.6)));
-    let expiredDate;
-    if (lastIn && lastIn >= sixMonthsAgo) expiredDate = addMonths(lastIn, 24); // kiriman baru → +24 bulan
-    else if (slowMoving.has(p.id)) expiredDate = addDays(today, between(-15, 85)); // stok lama
-    else expiredDate = addMonths(today, between(6, 18));
-    const row = {
-      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id,
-      stockQuantity: stock, avgL3m, totalValue: stock * p.harga,
-      periodDate: iso(MONTHS[MONTHS.length - 1]), expiredDate: iso(expiredDate), lastUpdated: new Date(),
-    };
-    for (const account of Object.keys(ACCOUNTS)) sd.push({ ...row, account }); // salinan identik per akun
+  const priceOn = (p, date) => p.prices[date.getFullYear()] || p.harga;
+  for (const { p, avgL3m, delivered } of stockInfo) {
+    // Kiriman 9 bulan terakhir, digabung per tanggal masuk, terbaru dulu (maksimal 2 batch)
+    const byEta = {};
+    delivered.filter((x) => new Date(x.eta) >= nineMonthsAgo)
+      .forEach((x) => { byEta[x.eta] = (byEta[x.eta] || 0) + x.qtyOrder; });
+    const arrivals = Object.entries(byEta).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 2);
+
+    const batches = [];
+    arrivals.forEach(([eta, qty], i) => {
+      // FEFO: batch terbaru masih banyak sisanya, batch lebih lama sudah lebih banyak terjual
+      const take = Math.round(qty * (i === 0 ? 0.5 + rand() * 0.4 : 0.15 + rand() * 0.3));
+      if (take <= 0) return;
+      const received = new Date(`${eta}T12:00:00`);
+      batches.push({ received, expired: addMonths(received, 24), qty: take });
+    });
+    // Sisa stok lama: selalu ada kalau tidak ada kiriman baru, kadang ada kalau ada kiriman baru (jumlahnya kecil)
+    if (batches.length === 0 || rand() < 0.45) {
+      const expired = slowMoving.has(p.id) ? addDays(today, between(-15, 85)) : addMonths(today, between(6, 18));
+      const received = addMonths(expired, -24);
+      const qty = batches.length === 0
+        ? Math.max(5, Math.round(avgL3m * (0.6 + rand() * 0.9)))
+        : Math.max(1, Math.min(Math.round(avgL3m * (0.1 + rand() * 0.3)), ...batches.map((b) => b.qty))); // stok lama paling sedikit
+      batches.push({ received: received < today ? received : today, expired, qty });
+    }
+
+    for (const b of batches) {
+      const row = {
+        brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id,
+        stockQuantity: b.qty, avgL3m, totalValue: b.qty * priceOn(p, b.received),
+        periodDate: iso(b.received), expiredDate: iso(b.expired), lastUpdated: new Date(),
+      };
+      for (const account of Object.keys(ACCOUNTS)) sd.push({ ...row, account }); // salinan identik per akun
+    }
   }
   const nearExpiry = slowMoving.size;
   await StockDistributor.bulkCreate(sd);
-  console.log(`[6/7] Stock Distributor: ${products.length} produk (sama untuk Indomaret & Alfamart), ${nearExpiry} produk slow moving dengan expire date dekat`);
+  const batchCount = sd.length / Object.keys(ACCOUNTS).length;
+  console.log(`[6/7] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk Indomaret & Alfamart), ${nearExpiry} produk slow moving dengan expire date dekat`);
 
   // ---------- Coverage GT & MT ----------
   // GT: 10 toko × 5 SKU, MT: 10 produk pertama → status asli dari Data_Channel.xlsx.

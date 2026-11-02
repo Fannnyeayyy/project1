@@ -215,7 +215,11 @@ function Detail({ account = "indomaret" }) {
     const payload = { ...data, account };
     const result = id ? await editFn(id, payload) : await addFn(payload);
     if (result.success) {
-      showToast("success", id ? `${label} updated!` : `${label} added!`);
+      // Stock Distributor: produk + expire date sama → stok masuk ke batch yang sudah ada
+      const msg = result.data?.merged
+        ? "Stock added to the existing batch with the same expire date"
+        : id ? `${label} updated!` : `${label} added!`;
+      showToast("success", msg);
       closeForm(type);
       fetchAll();
     } else showToast("error", result.message);

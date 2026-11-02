@@ -61,7 +61,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
     <div className="fixed inset-0 flex items-center justify-center z-50" style={{ background: "rgba(0,0,0,0.5)" }}>
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto" style={{ border: "1px solid #e2e8f0" }}>
         <div className="flex items-center justify-between px-6 py-4 sticky top-0 bg-white" style={{ borderBottom: "1px solid #f1f5f9" }}>
-          <span className="text-sm font-bold" style={{ color: "#1e293b" }}>{editData ? "Edit Stock Distributor" : "Tambah Stock Distributor"}</span>
+          <span className="text-sm font-bold" style={{ color: "#1e293b" }}>{editData ? "Edit Stock Distributor" : "Add Stock Distributor"}</span>
           <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={18} /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
@@ -69,7 +69,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
           <div>
             <label style={ls}>Brand <span style={{color:"#ef4444"}}>*</span></label>
             <select value={form.brandId} onChange={e => set('brandId', e.target.value)} style={{ ...ic(errors.brandId), appearance: "none" }}>
-              <option value="">Pilih Brand</option>
+              <option value="">Select Brand</option>
               {brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
             <Err msg={errors.brandId} />
@@ -79,7 +79,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
             <label style={ls}>Sub Brand <span style={{color:"#ef4444"}}>*</span></label>
             <select value={form.subBrandId} onChange={e => set('subBrandId', e.target.value)} disabled={!form.brandId}
               style={{ ...ic(errors.subBrandId), appearance: "none", opacity: !form.brandId ? 0.4 : 1, cursor: !form.brandId ? "not-allowed" : "pointer" }}>
-              <option value="">{form.brandId ? "Pilih Sub Brand" : "Pilih Brand dulu"}</option>
+              <option value="">{form.brandId ? "Select Sub Brand" : "Select a brand first"}</option>
               {filteredSub.map(sb => <option key={sb.id} value={sb.id}>{sb.name}</option>)}
             </select>
             <Err msg={errors.subBrandId} />
@@ -90,7 +90,7 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
             <SearchableDropdown
               options={filteredProd.map(p => ({ value: p.id, label: p.name }))}
               value={form.productId} onChange={val => set('productId', val)}
-              placeholder={form.subBrandId ? "Pilih Product" : "Pilih Sub Brand dulu"}
+              placeholder={form.subBrandId ? "Select Product" : "Select a sub brand first"}
               disabled={!form.subBrandId} hasError={!!errors.productId}
             />
             <Err msg={errors.productId} />
@@ -106,16 +106,16 @@ function FormStockDistributor({ isOpen, onClose, onSubmit, onError = () => {}, e
               <label style={ls}>Expire Date <span style={{color:"#ef4444"}}>*</span></label>
               <input type="date" value={form.expiredDate} onChange={e => set('expiredDate', e.target.value)} style={ic(errors.expiredDate)} />
               {!editData && !errors.expiredDate && (
-                <span className="block mt-1 text-[11px]" style={{ color: "#94a3b8" }}>Otomatis {EXPIRE_MONTHS} bulan dari hari ini, bisa diubah</span>
+                <span className="block mt-1 text-[11px]" style={{ color: "#94a3b8" }}>Defaults to {EXPIRE_MONTHS} months from today, can be changed. Same product + same expire date is added to that batch.</span>
               )}
               <Err msg={errors.expiredDate} />
             </div>
           </div>
 
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Batal</button>
+            <button type="button" onClick={onClose} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Cancel</button>
             <button type="submit" disabled={loading} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: "#f97316" }}>
-              {loading ? "Menyimpan..." : editData ? "Update" : "Simpan"}
+              {loading ? "Saving..." : editData ? "Update" : "Save"}
             </button>
           </div>
         </form>

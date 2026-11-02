@@ -30,7 +30,7 @@ exports.hapusServiceLevel  = async (id) => { try { await repo.deleteServiceLevel
 
 // ── STOCK DISTRIBUTOR 
 exports.getStockDistributor   = async (f) => { try { return ok(await repo.findAllStockDistributor(f)); } catch(e) { return err(e); } };
-exports.addStockDistributor   = async (b) => { try { return ok(await repo.createStockDistributor(b), 'Stock Distributor berhasil ditambahkan'); } catch(e) { return err(e); } };
+exports.addStockDistributor   = async (b) => { try { const d = await repo.createStockDistributor(b); return ok(d, d.merged ? 'Stok ditambahkan ke batch yang sudah ada (expire date sama)' : 'Stock Distributor berhasil ditambahkan'); } catch(e) { return err(e); } };
 exports.editStockDistributor  = async (id, b) => { try { const d = await repo.updateStockDistributor(id, b); return d ? ok(d, 'Stock Distributor berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
 exports.hapusStockDistributor = async (id) => { try { await repo.deleteStockDistributor(id); return ok(null, 'Stock Distributor berhasil dihapus'); } catch(e) { return err(e); } };
 

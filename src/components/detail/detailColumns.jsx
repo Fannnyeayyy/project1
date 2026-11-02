@@ -13,7 +13,7 @@ const PERFORMANCE_STYLE = {
   Upper: { bg: "#d1fae5", color: "#059669", arrow: "▲" },
 };
 const PerformanceStatus = ({ status, growth, compared }) => {
-  if (!status) return <span title="Belum ada kuartal pembanding" style={{ color: "#94a3b8" }}>—</span>;
+  if (!status) return <span title="No comparison quarter yet" style={{ color: "#94a3b8" }}>—</span>;
   const st = PERFORMANCE_STYLE[status];
   const pct = `${growth > 0 ? "+" : ""}${growth}%`;
   return (
@@ -27,6 +27,13 @@ const PerformanceStatus = ({ status, growth, compared }) => {
   );
 };
 
+// "2026-09-02" → "2 Sep 2026" (versi pendek supaya tabel Stock Distributor tidak kelebaran)
+const fmtShortDate = (v) => {
+  if (!v) return "—";
+  const [y, m, d] = String(v).slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
 // Tanggal kedaluwarsa + penanda sisa waktu (merah: sudah lewat / ≤ 30 hari, kuning: ≤ 90 hari)
 const ExpiryDate = ({ value }) => {
   if (!value) return "—";
@@ -34,14 +41,14 @@ const ExpiryDate = ({ value }) => {
   const now = new Date();
   const days = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const tag =
-    days < 0 ? { text: "Kedaluwarsa", bg: "#fee2e2", color: "#dc2626" }
-    : days === 0 ? { text: "Hari ini", bg: "#fee2e2", color: "#dc2626" }
-    : days <= 30 ? { text: `${days} hari lagi`, bg: "#fee2e2", color: "#dc2626" }
-    : days <= 90 ? { text: `${days} hari lagi`, bg: "#fef3c7", color: "#b45309" }
+    days < 0 ? { text: "Expired", bg: "#fee2e2", color: "#dc2626" }
+    : days === 0 ? { text: "Today", bg: "#fee2e2", color: "#dc2626" }
+    : days <= 30 ? { text: `${days} days left`, bg: "#fee2e2", color: "#dc2626" }
+    : days <= 90 ? { text: `${days} days left`, bg: "#fef3c7", color: "#b45309" }
     : null;
   return (
     <span className="inline-flex items-center gap-2">
-      <span style={{ color: "#1e293b" }}>{fmtDate(value)}</span>
+      <span className="whitespace-nowrap" style={{ color: "#1e293b" }}>{fmtShortDate(value)}</span>
       {tag && (
         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: tag.bg, color: tag.color }}>
           {" "}({tag.text})
@@ -55,7 +62,7 @@ const ExpiryDate = ({ value }) => {
 const fmtMonth = (v) => {
   if (!v) return "—";
   const [y, m] = String(v).slice(0, 7).split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+  return new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 };
 
 // Harga per karton baris ini (dari backend sudah disesuaikan dengan tahun di kolom Date)
@@ -113,6 +120,7 @@ export const DETAIL_COLUMNS = {
     },
     { key: "stockQuantity", sortable: true, label: "Stock Qty" },
     { key: "totalValue", sortable: true, label: "Total Value", render: (v) => fmtRp(v) },
+    // 1 baris = 1 batch (produk + expire date), urut FEFO dari backend: expire paling dekat di atas
     { key: "expiredDate", sortable: true, label: "Expire Date", render: (v) => <ExpiryDate value={v} /> },
   ],
   product_performance: [
@@ -120,7 +128,7 @@ export const DETAIL_COLUMNS = {
     { key: "brand", label: "Brand", render: (_, r) => r.brand?.name ?? "—" },
     { key: "sub_brand", label: "Sub Brand", render: (_, r) => r.sub_brand?.name ?? "—" },
     { key: "product", label: "Product", render: (_, r) => r.product?.name ?? "—" },
-    { key: "qty", sortable: true, label: "Qty (Karton)" },
+    { key: "qty", sortable: true, label: "Qty (Cartons)" },
     { key: "value", sortable: true, label: "Value", render: (v) => fmtRp(v) },
     { key: "q1", sortable: true, label: "Q1", render: (v) => v ?? "—" },
     { key: "q2", sortable: true, label: "Q2", render: (v) => v ?? "—" },
