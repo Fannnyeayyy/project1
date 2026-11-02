@@ -2,10 +2,8 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck, ScrollText } from "lucide-react";
 
-// Identitas aplikasi — ubah di sini kalau ingin ganti nama
-const APP_NAME    = "Distributor";
-const COMPANY     = "PT Tiga Mutiara Prima";
-const APP_VERSION = "v1.0";
+// Identitas aplikasi — diatur di src/constants/brand.js
+import { APP_NAME, COMPANY, APP_VERSION } from "../constants/brand";
 
 const DETAIL_SUBS = [
   {

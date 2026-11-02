@@ -1,27 +1,28 @@
 import { useNavigate } from "react-router";
-import indomaret from "../assets/Logo_Indomaret.png";
 import { BarChart2, Package, Truck, TrendingUp, ArrowRight, ShieldCheck } from "lucide-react";
+import BrandMark from "../components/BrandMark";
+import { APP_NAME, APP_VERSION, COMPANY, CHANNELS } from "../constants/brand";
 
 const FEATURES = [
   {
     Icon: BarChart2,
-    title: "Dashboard Real-time",
-    desc: "Monitor performa sales, service level, dan brand performance dalam satu tampilan.",
+    title: "Real-time Dashboard",
+    desc: "Sales, lose sales, service level, and brand performance in one view — plus a list of items that need attention.",
   },
   {
     Icon: Truck,
     title: "Tracking Leadtime",
-    desc: "Pantau status pengiriman dari pabrik hingga tiba di distributor secara akurat.",
+    desc: "Track every shipment from the factory to the distributor warehouse: delivered, delayed, or cancelled.",
   },
   {
     Icon: Package,
-    title: "Manajemen Stok",
-    desc: "Kelola stok Indomaret dan distributor dengan data yang selalu terupdate.",
+    title: "Stock Management",
+    desc: "Distributor stock per batch with expire dates, ordered First Expired, First Out (FEFO).",
   },
   {
     Icon: TrendingUp,
     title: "Forecast & Analytics",
-    desc: "Rencanakan target penjualan mingguan dan analisis tren 3 bulan terakhir.",
+    desc: "Weekly sales forecast and product performance compared with the same quarter last year.",
   },
 ];
 
@@ -33,13 +34,13 @@ export default function Home() {
 
       {/* Navbar */}
       <nav className="flex items-center justify-between px-12 py-5 bg-white" style={{ borderBottom: "1px solid #e2e8f0" }}>
-        <img src={indomaret} alt="Indomaret" style={{ height: 32 }} />
+        <BrandMark />
         <button
           onClick={() => navigate("/login")}
           className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
           style={{ background: "#2563eb" }}
         >
-          Masuk <ArrowRight size={14} />
+          Sign In <ArrowRight size={14} />
         </button>
       </nav>
 
@@ -47,21 +48,29 @@ export default function Home() {
       <section className="flex flex-col items-center justify-center text-center px-6 py-24">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold mb-6"
           style={{ background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe" }}>
-          <ShieldCheck size={13} /> Internal System — Indomaret Supply Chain
+          <ShieldCheck size={13} /> Internal System — {COMPANY}
         </div>
         <h1 className="text-5xl font-bold mb-5 leading-tight" style={{ color: "#0f172a", maxWidth: 640 }}>
-          Supply Chain Dashboard
+          Sales &amp; Distribution Monitoring
         </h1>
-        <p className="text-lg mb-10" style={{ color: "#64748b", maxWidth: 480 }}>
-          Sistem monitoring dan manajemen supply chain Indomaret — dari stok, leadtime, hingga performa brand dalam satu platform.
+        <p className="text-lg mb-6" style={{ color: "#64748b", maxWidth: 560 }}>
+          One place to monitor deliveries, distributor stock, service level, and sales forecasts
+          for every channel {COMPANY} serves.
         </p>
+        <div className="flex flex-wrap justify-center gap-2 mb-10">
+          {CHANNELS.map((c) => (
+            <span key={c} className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white" style={{ color: "#475569", border: "1px solid #e2e8f0" }}>
+              {c}
+            </span>
+          ))}
+        </div>
         <div className="flex gap-3">
           <button
             onClick={() => navigate("/login")}
             className="flex items-center gap-2 px-7 py-3 rounded-xl text-sm font-semibold text-white"
             style={{ background: "#2563eb" }}
           >
-            Masuk ke Dashboard <ArrowRight size={15} />
+            Go to Dashboard <ArrowRight size={15} />
           </button>
         </div>
       </section>
@@ -84,7 +93,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="mt-auto py-5 text-center text-xs" style={{ color: "#cbd5e1", borderTop: "1px solid #f1f5f9" }}>
-        © {new Date().getFullYear()} Indomaret Supply Chain System. Internal use only.
+        © {new Date().getFullYear()} {COMPANY} · {APP_NAME} {APP_VERSION}. Internal use only.
       </footer>
 
     </div>

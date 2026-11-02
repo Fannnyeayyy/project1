@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router";
-import indomaret from "../assets/Logo_Indomaret.png";
+import { useState } from "react";
+import { useNavigate, useSearchParams, Link } from "react-router";
+import BrandMark from "../components/BrandMark";
+import { APP_NAME } from "../constants/brand";
 import API_BASE_URL from "../constants/apiConfig";
 
 function Login() {
@@ -9,6 +10,9 @@ function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  // ?expired=1 dikirim otomatis saat token habis (lihat services/api.js)
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get("expired") === "1";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,11 +44,11 @@ function Login() {
         navigate("/dashboard");
       } else {
         // Login gagal
-        setError(data.message || "Username atau password salah!");
+        setError(data.message || "Incorrect username or password!");
       }
     } catch (error) {
       console.error("Login error:", error);
-      setError("Terjadi kesalahan. Silakan coba lagi.");
+      setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -54,12 +58,22 @@ function Login() {
     <div className="min-h-screen bg-white flex items-center justify-center px-4">
       <div className="bg-white rounded-3xl shadow-2xl p-8 sm:p-12 w-full max-w-md border border-gray-200">
         {/* Logo */}
-        <div className="flex justify-center mb-8">
-          <img src={indomaret} alt="Indomaret" className="h-16 w-auto" />
+        <div className="flex justify-center mb-6">
+          <BrandMark size="lg" />
         </div>
+        <p className="text-center text-sm mb-8" style={{ color: "#64748b" }}>
+          Sign in to continue to {APP_NAME}
+        </p>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Sesi habis (token kedaluwarsa) */}
+          {sessionExpired && !error && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm">
+              Your session has expired. Please sign in again.
+            </div>
+          )}
+
           {/* Error Message */}
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
@@ -120,6 +134,10 @@ function Login() {
             </button>
           </div>
         </form>
+
+        <div className="mt-6 text-center">
+          <Link to="/" className="text-xs font-medium" style={{ color: "#94a3b8" }}>← Back to home</Link>
+        </div>
       </div>
     </div>
   );
