@@ -68,6 +68,25 @@ const fmtMonth = (v) => {
 // Harga per karton baris ini (dari backend sudah disesuaikan dengan tahun di kolom Date)
 const hargaOf = (r) => Number((r.product || r.Product)?.hargaPerCarton || 0);
 
+/**
+ * Nilai Rupiah yang kalau kursor diarahkan memunculkan qty-nya, mis. "62 cartons".
+ * Teks tooltip diberi data-export-skip supaya tidak ikut ke Export Excel / sort.
+ */
+const QtyValue = ({ qty, row, color, bold }) => {
+  const n = Number(qty || 0);
+  return (
+    <span className="relative group inline-block cursor-help"
+      style={{ color, fontWeight: bold ? 600 : undefined, borderBottom: "1px dotted #cbd5e1" }}>
+      {fmtRp(n * hargaOf(row))}
+      <span data-export-skip="true"
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 hidden group-hover:block whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium shadow-lg"
+        style={{ background: "#1e293b", color: "white", zIndex: 30 }}>
+        {n.toLocaleString("id-ID")} {n === 1 ? "carton" : "cartons"}
+      </span>
+    </span>
+  );
+};
+
 export const DETAIL_COLUMNS = {
   leadtime: [
     { key: "id", label: "ID" },
@@ -158,38 +177,19 @@ export const DETAIL_COLUMNS = {
       key: "totalSales",
       sortable: true,
       label: "Total Sales",
-      render: (v, r) => {
-        const p = r.Product || r.product;
-        return fmtRp(Number(v) * Number(p?.hargaPerCarton || 0));
-      },
+      render: (v, r) => <QtyValue qty={v} row={r} />,
     },
     {
       key: "actualSales",
       sortable: true,
       label: "Actual Sales",
-      render: (v, r) => {
-        const p = r.Product || r.product;
-        return fmtRp(Number(v) * Number(p?.hargaPerCarton || 0));
-      },
+      render: (v, r) => <QtyValue qty={v} row={r} />,
     },
     {
       key: "loseSales",
       sortable: true,
       label: "Lose Sales",
-      render: (v, r) => {
-        const p = r.Product || r.product;
-        const val = Number(v) * Number(p?.hargaPerCarton || 0);
-        return (
-          <span
-            style={{
-              color: val > 0 ? "#ef4444" : "#10b981",
-              fontWeight: 600,
-            }}
-          >
-            {fmtRp(val)}
-          </span>
-        );
-      },
+      render: (v, r) => <QtyValue qty={v} row={r} bold color={Number(v) > 0 ? "#ef4444" : "#10b981"} />,
     },
     {
       key: "performance",
@@ -216,19 +216,18 @@ export const DETAIL_COLUMNS = {
       render: (_, r) => (r.product || r.Product)?.name ?? "—",
     },
     // Week 1–4 disimpan dalam karton, ditampilkan dalam Rupiah (karton × harga per karton tahun itu)
-    { key: "week1", sortable: true, label: "Week 1", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
-    { key: "week2", sortable: true, label: "Week 2", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
-    { key: "week3", sortable: true, label: "Week 3", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
-    { key: "week4", sortable: true, label: "Week 4", render: (v, r) => fmtRp(Number(v || 0) * hargaOf(r)) },
+    { key: "week1", sortable: true, label: "Week 1", render: (v, r) => <QtyValue qty={v} row={r} /> },
+    { key: "week2", sortable: true, label: "Week 2", render: (v, r) => <QtyValue qty={v} row={r} /> },
+    { key: "week3", sortable: true, label: "Week 3", render: (v, r) => <QtyValue qty={v} row={r} /> },
+    { key: "week4", sortable: true, label: "Week 4", render: (v, r) => <QtyValue qty={v} row={r} /> },
     {
       key: "total",
       sortable: true,
       label: "Total",
       // Jumlah Week 1–4 (dihitung di tampilan, tidak disimpan di database)
       render: (_, r) => (
-        <span style={{ fontWeight: 600, color: "#1e293b" }}>
-          {fmtRp(["week1", "week2", "week3", "week4"].reduce((sum, k) => sum + Number(r[k] || 0), 0) * hargaOf(r))}
-        </span>
+        <QtyValue bold color="#1e293b" row={r}
+          qty={["week1", "week2", "week3", "week4"].reduce((sum, k) => sum + Number(r[k] || 0), 0)} />
       ),
     },
     { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtMonth(v) },

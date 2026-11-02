@@ -12,6 +12,7 @@ export const toText = (node) => {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(toText).join("");
   if (node.props) {
+    if (node.props["data-export-skip"]) return ""; // mis. teks tooltip, tidak ikut diexport / dipakai sort
     if (typeof node.type === "function") return toText(node.type(node.props));
     return toText(node.props.children);
   }
