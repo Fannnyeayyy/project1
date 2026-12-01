@@ -12,11 +12,11 @@ import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { AlertTriangle, CalendarClock, TrendingDown, Truck, CheckCircle2, ChevronRight } from "lucide-react";
 import { getStockDistributor, getProductPerformance } from "../../services/detailService";
+import { CHANNELS, ACCOUNT_LABEL, ACCOUNT_PATH } from "../../constants/accounts";
 
 const EXPIRY_DAYS = 30;      // stok dianggap perlu perhatian kalau expire ≤ 30 hari lagi
 const DELAY_WINDOW = 60;     // pengiriman Delayed yang ETA-nya dalam 60 hari terakhir / ke depan
 const MAX_ITEMS = 4;         // baris yang ditampilkan per kartu
-const ACCOUNT_LABEL = { indomaret: "Indomaret", alfamart: "Alfamart" };
 
 // Selisih hari dari hari ini (tanggal "YYYY-MM-DD" dibaca sebagai tanggal lokal)
 const daysFromToday = (dateStr) => {
@@ -88,25 +88,22 @@ export default function NeedsAttention({ leadtimes = [], loading = false }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      // Stock Distributor sama untuk kedua akun → cukup ambil satu
-      const [sd, ppIndo, ppAlfa] = await Promise.all([
+      // Stock Distributor sama untuk semua channel → cukup ambil satu; Product Performance per channel
+      const [sd, ...pp] = await Promise.all([
         getStockDistributor({ account: "indomaret" }),
-        getProductPerformance({ account: "indomaret" }),
-        getProductPerformance({ account: "alfamart" }),
+        ...CHANNELS.map((c) => getProductPerformance({ account: c.key })),
       ]);
       if (!alive) return;
       setStock(sd?.success ? sd.data : []);
-      setPerformance([
-        ...(ppIndo?.success ? ppIndo.data.map((r) => ({ ...r, account: "indomaret" })) : []),
-        ...(ppAlfa?.success ? ppAlfa.data.map((r) => ({ ...r, account: "alfamart" })) : []),
-      ]);
+      setPerformance(CHANNELS.flatMap((c, i) =>
+        pp[i]?.success ? pp[i].data.map((r) => ({ ...r, account: c.key })) : []));
       setFetching(false);
     })();
     return () => { alive = false; };
   }, []);
 
   // search: nama produk → kolom search di tabel tujuan langsung terisi, jadi barisnya langsung ketemu
-  const open = (account, tab, search = "") => navigate(`/detail/key-account/${account}`, { state: { tab, search } });
+  const open = (account, tab, search = "") => navigate(ACCOUNT_PATH[account] || ACCOUNT_PATH.indomaret, { state: { tab, search } });
 
   // 1. Stok kedaluwarsa / hampir kedaluwarsa
   const expiring = useMemo(() => stock

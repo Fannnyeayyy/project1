@@ -1,7 +1,7 @@
 /**
  * BrandPerformanceCard.jsx
  * Actual Sales vs Lose Sales satu brand selama 3 bulan (berakhir di bulan yang dipilih di filter).
- * Data gabungan Indomaret + Alfamart, dari Service Level.
+ * Data gabungan semua channel (Indomaret, Alfamart, Modern Trade, General Trade), dari Service Level.
  */
 import { TrendingUp, TrendingDown } from "lucide-react";
 
@@ -39,7 +39,7 @@ export default function BrandPerformanceCard({
       <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: "1px solid #f1f5f9" }}>
         <div>
           <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Brand Performance</span>
-          <p className="text-[11px]" style={{ color: "#94a3b8" }}>Last 3 months · Indomaret + Alfamart</p>
+          <p className="text-[11px]" style={{ color: "#94a3b8" }}>Last 3 months · All channels</p>
         </div>
         <div className="flex gap-1.5">
           {brands.map((b) => (

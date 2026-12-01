@@ -202,7 +202,7 @@ const lastDoneQuarter = today.getFullYear() * 4 + currentQuarter - 1;
 
 // Pola musiman (pengali penjualan per bulan, Jan..Des): Ramadan/Lebaran & akhir tahun naik
 const SEASON = [0.95, 1.05, 1.2, 1.25, 1.0, 0.9, 0.9, 0.95, 1.0, 1.0, 1.1, 1.2];
-// Karakter tiap key account (supaya data Indomaret & Alfamart tidak kembar):
+// Karakter tiap channel (supaya data tiap channel tidak kembar):
 //   scale    : besar penjualan relatif
 //   carry    : persentase produk yang dijual di jaringan tersebut
 //   fill     : rentang pemenuhan order normal (service level)
@@ -212,7 +212,14 @@ const SEASON = [0.95, 1.05, 1.2, 1.25, 1.0, 0.9, 0.9, 0.95, 1.0, 1.0, 1.1, 1.2];
 const ACCOUNTS = {
   indomaret: { scale: 1, carry: 1, fill: [0.84, 0.98], onTime: 0.86, leadtime: 80, trendSet: [0.5, 0.55, 0.9, 1, 1, 1.05, 1.1, 1.6, 1.8, 1] },
   alfamart:  { scale: 0.75, carry: 0.55, fill: [0.8, 0.96], onTime: 0.74, leadtime: 70, trendSet: [1, 1.7, 0.6, 1, 1.4, 0.95, 0.5, 1.05, 1, 1.9] },
+  // Modern Trade (supermarket / minimarket independen) & General Trade (toko kelontong / grosir):
+  // penjualan lebih kecil, pengiriman lebih sering telat
+  mt:        { scale: 0.4, carry: 0.35, fill: [0.78, 0.95], onTime: 0.78, leadtime: 60, trendSet: [1, 0.55, 1.5, 1, 0.9, 1.7, 1.05, 0.6, 1, 1.1] },
+  gt:        { scale: 0.25, carry: 0.2, fill: [0.72, 0.92], onTime: 0.7, leadtime: 50, trendSet: [1.6, 1, 0.5, 1.05, 1, 0.6, 1.4, 1, 0.95, 1.8] },
 };
+// Geser pola tren per channel supaya produk yang naik / turun berbeda-beda
+const TREND_OFFSET = { indomaret: 0, alfamart: 3, mt: 5, gt: 7 };
+const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
 
 function backupDatabase() {
   const dbFile = path.resolve('database.sqlite');
@@ -285,16 +292,22 @@ async function main() {
   console.log(`[3/7] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user, ${priceRows.length} harga tahunan (${THIS_YEAR - 2}–${THIS_YEAR})`);
 
   // ---------- Produk yang dijual tiap akun + minat pembeli per produk ----------
-  // Produk utama & produk coverage selalu dijual di kedua akun; sisanya dipilih sesuai `carry`
-  const wajib = new Set([...COVERAGE_GT.products, ...COVERAGE_MT.products]);
+  // Produk utama & produk wajib selalu dijual; sisanya dipilih sesuai `carry`
+  //   Key Account : produk coverage GT + MT · Modern Trade : 50 produk MT · General Trade : 5 SKU GT
+  const WAJIB = {
+    indomaret: new Set([...COVERAGE_GT.products, ...COVERAGE_MT.products]),
+    alfamart:  new Set([...COVERAGE_GT.products, ...COVERAGE_MT.products]),
+    mt:        new Set(COVERAGE_MT.products),
+    gt:        new Set(COVERAGE_GT.products),
+  };
   const carried = {};
   for (const [account, cfg] of Object.entries(ACCOUNTS)) {
     carried[account] = products
-      .filter((p) => p.utama || wajib.has(p.name) || rand() < cfg.carry)
+      .filter((p) => p.utama || WAJIB[account].has(p.name) || rand() < cfg.carry)
       .map((p) => ({
         ...p,
-        affinity: account === 'indomaret' ? 1 : 0.6 + rand() * 0.8, // produk tertentu lebih laku di Alfamart, ada yang kurang
-        trend: cfg.trendSet[(p.idx + (account === 'indomaret' ? 0 : 3)) % cfg.trendSet.length],
+        affinity: account === 'indomaret' ? 1 : 0.6 + rand() * 0.8, // tiap channel punya produk yang lebih / kurang laku
+        trend: cfg.trendSet[(p.idx + TREND_OFFSET[account]) % cfg.trendSet.length],
       }));
   }
 
@@ -369,7 +382,7 @@ async function main() {
   }
   await ServiceLevelPerformance.bulkCreate(sl);
   await Forecast.bulkCreate(fc);
-  console.log(`[5/7] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; Indomaret ${carried.indomaret.length} produk, Alfamart ${carried.alfamart.length} produk)`);
+  console.log(`[5/7] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; ` + Object.keys(ACCOUNTS).map((a) => `${ACCOUNT_LABEL[a]} ${carried[a].length} produk`).join(', ') + ')');
 
   // ---------- Stock Distributor (stok gudang distributor → SAMA untuk Indomaret & Alfamart) ----------
   // Stok dicatat PER BATCH (produk + expire date), sama seperti aturan di aplikasi:
@@ -434,7 +447,7 @@ async function main() {
   const nearExpiry = slowMoving.size;
   await StockDistributor.bulkCreate(sd);
   const batchCount = sd.length / Object.keys(ACCOUNTS).length;
-  console.log(`[6/7] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk Indomaret & Alfamart), ${nearExpiry} produk slow moving dengan expire date dekat`);
+  console.log(`[6/7] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk semua channel), ${nearExpiry} produk slow moving dengan expire date dekat`);
 
   // ---------- Coverage GT & MT ----------
   // GT: 10 toko × 5 SKU, MT: 10 produk pertama → status asli dari Data_Channel.xlsx.
@@ -474,7 +487,7 @@ async function main() {
     const userRows = await User.findAll();
     const uid = Object.fromEntries(userRows.map((u) => [u.username, u.id]));
     const admins = USERS.filter(([, , r]) => r === 'admin').map(([u]) => u);
-    const ACC = { indomaret: 'Indomaret', alfamart: 'Alfamart' };
+    const ACC = ACCOUNT_LABEL;
     const logs = [];
     const at = (daysAgo, hour, minute) => { const d = addDays(today, -daysAgo); d.setHours(hour, minute, between(0, 59), 0); return d; };
     for (let day = 13; day >= 0; day--) {
@@ -505,7 +518,7 @@ async function main() {
           : r < 0.5 ? ['Edit', 'Leadtime Delivery', `${p.name} (${ACC[acc]})`]
           : r < 0.68 ? ['Tambah', 'Service Level', `${p.name} (${ACC[acc]})`]
           : r < 0.8 ? ['Edit', 'Stock Distributor', `${p.name} (${ACC[acc]})`]
-          : r < 0.9 ? ['Edit', 'Status Coverage', `${pick(Object.keys(COVERAGE_MT.stores))} — ${pick(COVERAGE_MT.products)}: ${rand() < 0.6 ? 'Terpenuhi' : 'Belum terpenuhi'}`]
+          : r < 0.9 ? ['Edit', 'Forecast', `${p.name} (${ACC[acc]})`]
           : ['Tambah', 'Forecast', `${p.name} (${ACC[acc]})`];
         logs.push({ userId: uid[who], username: who, action, module, description, createdAt: at(day, between(9, 16), between(0, 59)) });
       }

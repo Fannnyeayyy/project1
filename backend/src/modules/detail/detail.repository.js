@@ -7,7 +7,7 @@
  */
 const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
-const { fn, col } = require('sequelize');
+const { fn, col, Op } = require('sequelize');
 const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.util');
 
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
@@ -17,7 +17,12 @@ const includeProduct  = { model: Product,  attributes: ['id', 'name', 'hargaPerC
 // Harga per karton sesuai tahun dari tanggal data (kosong = tahun ini)
 const getHarga = async (productId, date) => getPriceForDate(productId, date);
 
-// ── HELPER: Auto-add Stock Distributor (kedua account)
+// Semua channel penjualan. Stock Distributor = stok gudang distributor, jadi SAMA untuk semua channel:
+// tiap batch disimpan salinannya per channel, dan yang ditampilkan selalu salinan STOCK_SOURCE.
+const ALL_ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
+const STOCK_SOURCE = 'indomaret';
+
+// ── HELPER: Auto-add Stock Distributor (semua channel)
 // Stok dicatat PER BATCH: kuncinya produk + expire date.
 //   - expire date sama dengan batch yang sudah ada → qty ditambahkan ke batch itu
 //   - expire date beda                              → jadi batch (baris) baru
@@ -33,7 +38,7 @@ const autoCreateSD = async (data) => {
   const qtyAdd = parseInt(data.qtyOrder) || 0;
 
   const expiredDate = plus24Months(data.eta);
-  for (const acc of ['indomaret', 'alfamart']) {
+  for (const acc of ALL_ACCOUNTS) {
     const existing = await StockDistributor.findOne({
       where: { productId: data.productId, expiredDate, account: acc },
     });
@@ -139,16 +144,18 @@ const createServiceLevel = async (data) => { return ServiceLevelPerformance.crea
 const updateServiceLevel = async (id, data) => { const r = await ServiceLevelPerformance.findByPk(id); if (r) { await r.update(calcServiceLevel(data)); } return r; };
 const deleteServiceLevel  = async (id) => ServiceLevelPerformance.destroy({ where: { id } });
 
-// ── STOCK DISTRIBUTOR (per batch, auto-sync kedua account)
-// 1 baris = 1 batch = produk + expire date. Indomaret & Alfamart selalu punya salinan batch yang sama.
-const otherAccountOf = (acc) => (acc === 'indomaret' ? 'alfamart' : 'indomaret');
+// ── STOCK DISTRIBUTOR (per batch, auto-sync semua channel)
+// 1 baris = 1 batch = produk + expire date. Semua channel punya salinan batch yang sama.
+const otherAccountsOf = (acc) => ({ [Op.in]: ALL_ACCOUNTS.filter((a) => a !== acc) });
 
 const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
-  if (account)    where.account    = account;
+  // Stok sama untuk semua channel → selalu baca salinan STOCK_SOURCE (data lama yang
+  // belum punya salinan Modern Trade / General Trade tetap tampil)
+  if (account)    where.account    = STOCK_SOURCE;
   // FEFO (First Expired, First Out): batch yang expire paling dekat tampil paling atas
   const rows = await StockDistributor.findAll({
     where,
@@ -164,7 +171,7 @@ const createStockDistributor = async (data) => {
 
   // Produk + expire date sudah ada → tambahkan ke batch itu (kedua account)
   const existing = await StockDistributor.findOne({
-    where: { productId: data.productId, expiredDate: data.expiredDate, account: 'indomaret' },
+    where: { productId: data.productId, expiredDate: data.expiredDate, account: STOCK_SOURCE },
   });
   if (existing) {
     const harga = await getHarga(existing.productId, existing.periodDate);
@@ -177,9 +184,11 @@ const createStockDistributor = async (data) => {
 
   const harga = await getHarga(data.productId, data.periodDate);
   data.totalValue = qty * harga;
-  const indomaret = await StockDistributor.create({ ...data, account: 'indomaret' });
-  await StockDistributor.create({ ...data, account: 'alfamart' });
-  return indomaret;
+  const source = await StockDistributor.create({ ...data, account: STOCK_SOURCE });
+  await StockDistributor.bulkCreate(
+    ALL_ACCOUNTS.filter((a) => a !== STOCK_SOURCE).map((account) => ({ ...data, account }))
+  );
+  return source;
 };
 
 const updateStockDistributor = async (id, data) => {
@@ -201,12 +210,12 @@ const updateStockDistributor = async (id, data) => {
   data.totalValue = (parseInt(data.stockQuantity ?? r.stockQuantity) || 0) * harga;
   await r.update(data);
 
-  // Sync ke batch pasangannya di account lain (tanpa overwrite account)
+  // Sync ke salinan batch yang sama di channel lain (tanpa overwrite account)
   const { account, ...syncData } = data;
-  const pair = await StockDistributor.findOne({
-    where: { ...old, account: otherAccountOf(r.account) }
+  const copies = await StockDistributor.findAll({
+    where: { ...old, account: otherAccountsOf(r.account) }
   });
-  if (pair) await pair.update(syncData);
+  for (const copy of copies) await copy.update(syncData);
 
   return r;
 };
@@ -215,7 +224,7 @@ const deleteStockDistributor = async (id) => {
   const r = await StockDistributor.findByPk(id);
   if (!r) return 0;
   await StockDistributor.destroy({
-    where: { productId: r.productId, expiredDate: r.expiredDate, account: otherAccountOf(r.account) }
+    where: { productId: r.productId, expiredDate: r.expiredDate, account: otherAccountsOf(r.account) }
   });
   return StockDistributor.destroy({ where: { id } });
 };

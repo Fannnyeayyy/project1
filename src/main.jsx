@@ -5,8 +5,6 @@ import { BrowserRouter, Route, Routes, Navigate } from "react-router";
 import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Detail from "./pages/Detail.jsx";
-import ModernTrade from "./pages/ModernTrade.jsx";
-import GeneralTrade from "./pages/GeneralTrade.jsx";
 import UserPage from "./pages/User.jsx";
 import MasterTable from "./pages/MasterTable.jsx";
 import ActivityLog from "./pages/ActivityLog.jsx";
@@ -36,8 +34,9 @@ createRoot(document.getElementById("root")).render(
           {/* key beda per account supaya state (filter, tab aktif) direset saat pindah halaman */}
           <Route path="/detail/key-account/indomaret" element={<Detail key="indomaret" account="indomaret" />} />
           <Route path="/detail/key-account/alfamart" element={<Detail key="alfamart" account="alfamart" />} />
-          <Route path="/detail/modern-trade" element={<ModernTrade />} />
-          <Route path="/detail/general-trade" element={<GeneralTrade />} />
+          {/* Modern Trade & General Trade memakai halaman yang sama dengan Key Account */}
+          <Route path="/detail/modern-trade" element={<Detail key="mt" account="mt" />} />
+          <Route path="/detail/general-trade" element={<Detail key="gt" account="gt" />} />
         </Route>
 
         {/* Admin only routes */}

@@ -18,7 +18,8 @@ const validate = (ruleSet) => (req, res, next) => {
   next();
 };
 
-const ACCOUNTS = ['indomaret', 'alfamart'];
+// Channel penjualan: Key Account (Indomaret, Alfamart), Modern Trade (mt), General Trade (gt)
+const ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
 const ROLES    = ['admin', 'user'];
 
 const r = {

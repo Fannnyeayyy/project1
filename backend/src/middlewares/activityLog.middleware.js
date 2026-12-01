@@ -13,7 +13,7 @@ const {
 const { Store, CoverageProduct } = require('../models/coverage.model');
 
 const ACTIONS = { POST: 'Tambah', PUT: 'Edit', DELETE: 'Hapus' };
-const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart' };
+const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
 
 const productName = async (productId) => (productId ? (await Product.findByPk(productId))?.name : null);
 

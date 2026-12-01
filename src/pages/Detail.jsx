@@ -33,6 +33,7 @@ import {
   hapusForecast,
 } from "../services/detailService";
 import api from "../services/api";
+import { ACCOUNT_LABEL } from "../constants/accounts";
 
 function Detail({ account = "indomaret" }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -378,7 +379,7 @@ function Detail({ account = "indomaret" }) {
               onDelete={current.onDelete}
               color={current.color}
               isAdmin={isAdmin && !current.readOnly}
-              exportName={`${current.label} ${account === "indomaret" ? "Indomaret" : "Alfamart"}`}
+              exportName={`${current.label} ${ACCOUNT_LABEL[account] || account}`}
             />
           </div>
         </main>
