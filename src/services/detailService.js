@@ -13,12 +13,6 @@ export const tambahLeadtime       = (d) => call(async () => { const r = await ap
 export const editLeadtime         = (id, d) => call(async () => { const r = await api.put(`/detail/leadtime/${id}`, d); return r.data; });
 export const hapusLeadtime        = (id) => call(async () => { const r = await api.delete(`/detail/leadtime/${id}`); return r.data; });
 
-// ── STOCK INDOMARET ───────────────────────────────────────────────────────────
-export const getStockIndomaret    = (p) => call(async () => { const r = await api.get(`/detail/stock-indomaret`, { params: p }); return r.data; });
-export const tambahStockIndomaret = (d) => call(async () => { const r = await api.post(`/detail/stock-indomaret`, d); return r.data; });
-export const editStockIndomaret   = (id, d) => call(async () => { const r = await api.put(`/detail/stock-indomaret/${id}`, d); return r.data; });
-export const hapusStockIndomaret  = (id) => call(async () => { const r = await api.delete(`/detail/stock-indomaret/${id}`); return r.data; });
-
 // ── SERVICE LEVEL ─────────────────────────────────────────────────────────────
 export const getServiceLevel      = (p) => call(async () => { const r = await api.get(`/detail/service-level`, { params: p }); return r.data; });
 export const getSalesPerBrand     = ()  => call(async () => { const r = await api.get(`/detail/service-level/sales-per-brand`); return r.data; });

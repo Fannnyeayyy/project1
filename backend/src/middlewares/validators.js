@@ -36,11 +36,6 @@ const r = {
   optionalEnum: (label, opts) => (v) => v && !opts.includes(v) ? `${label} harus salah satu: ${opts.join(', ')}` : null,
   optionalMinLength: (label, min) => (v) => v && String(v).length < min ? `${label} min ${min} karakter` : null,
   boolean:      (label) => (v) => typeof v !== 'boolean' ? `${label} harus true atau false` : null,
-  statusList:   () => (v) => {
-    if (!Array.isArray(v) || v.length === 0) return 'Updates harus berupa daftar dan tidak boleh kosong';
-    const valid = v.every((u) => parseInt(u?.storeId) > 0 && parseInt(u?.coverageProductId) > 0 && typeof u?.fulfilled === 'boolean');
-    return valid ? null : 'Setiap item updates wajib berisi storeId, coverageProductId, dan fulfilled (true/false)';
-  },
   etaAfterFactory: () => (v, body) => body.tanggalKeluarPabrik && v && new Date(v) < new Date(body.tanggalKeluarPabrik) ? 'ETA tidak boleh sebelum Tgl Keluar Pabrik' : null,
 };
 
@@ -52,14 +47,9 @@ const rules = {
   subBrand:         { name: [r.required('Nama sub brand'), r.maxLength('Nama sub brand',100)], brandId: [r.required('Brand'), r.positiveInt('Brand ID')] },
   product:          { name: [r.required('Nama product'), r.maxLength('Nama product',150)], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], hargaPerCarton: [r.required('Harga per karton'), r.decimal('Harga per karton',0)], qtyPerCarton: [r.required('Qty per karton'), r.positiveInt('Qty per karton')] },
   leadtime:         { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], qtyOrder: [r.required('Qty Order'), r.int('Qty Order',1)], eta: [r.requiredDate('ETA'), r.etaAfterFactory()], status: [r.enum('Status', ['Delivered','Delayed','Cancelled'])], tanggalKeluarPabrik: [r.date('Tgl Keluar Pabrik')], notes: [r.maxLength('Notes',500)], account: [r.optionalEnum('Account', ACCOUNTS)] },
-  stockIndomaret:   { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], avgL3m: [r.required('Avg L3M'), r.int('Avg L3M',0)], periodDate: [r.date('Period Date')], account: [r.optionalEnum('Account', ACCOUNTS)] },
   serviceLevel:     { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], totalSales: [r.required('Total Sales'), r.int('Total Sales',0)], actualSales: [r.required('Actual Sales'), r.int('Actual Sales',0), r.maxRef('Actual Sales','totalSales','Total Sales')], periodDate: [r.requiredDate('Date')], account: [r.optionalEnum('Account', ACCOUNTS)] },
   stockDistributor: { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], stockQuantity: [r.required('Stock Quantity'), r.int('Stock Quantity',0)], expiredDate: [r.requiredDate('Expire Date')], account: [r.optionalEnum('Account', ACCOUNTS)] },
   forecast:         { brandId: [r.required('Brand'), r.positiveInt('Brand ID')], subBrandId: [r.required('Sub Brand'), r.positiveInt('Sub Brand ID')], productId: [r.required('Product'), r.positiveInt('Product ID')], week1: [r.required('Week 1'), r.decimal('Week 1',0)], week2: [r.required('Week 2'), r.decimal('Week 2',0)], week3: [r.required('Week 3'), r.decimal('Week 3',0)], week4: [r.required('Week 4'), r.decimal('Week 4',0)], periodDate: [r.requiredDate('Period Date')], account: [r.optionalEnum('Account', ACCOUNTS)] },
-  store:            { name: [r.required('Nama toko'), r.maxLength('Nama toko',150)], type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])] },
-  coverageProduct:  { type: [r.required('Tipe'), r.enum('Tipe', ['GT','MT'])], productId: [r.required('Product'), r.positiveInt('Product ID')] },
-  coverageStatus:   { storeId: [r.required('Toko'), r.positiveInt('Store ID')], coverageProductId: [r.required('Produk'), r.positiveInt('Coverage Product ID')], fulfilled: [r.boolean('Status')] },
-  coverageStatusBulk: { updates: [r.statusList()] },
 };
 
 module.exports = { validate, rules };

@@ -10,7 +10,6 @@ const { Brand, SubBrand, Product } = require('../models/master-table.model');
 const {
   LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast,
 } = require('../models/detail.model');
-const { Store, CoverageProduct } = require('../models/coverage.model');
 
 const ACTIONS = { POST: 'Tambah', PUT: 'Edit', DELETE: 'Hapus' };
 const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
@@ -35,14 +34,6 @@ const MODULES = [
   { pattern: /^\/api\/detail\/service-level(?:\/(\d+))?$/,     name: 'Service Level',         model: ServiceLevelPerformance, label: detailLabel },
   { pattern: /^\/api\/detail\/stock-distributor(?:\/(\d+))?$/, name: 'Stock Distributor',     model: StockDistributor,        label: detailLabel },
   { pattern: /^\/api\/detail\/forecast(?:\/(\d+))?$/,          name: 'Forecast',              model: Forecast,                label: detailLabel },
-  { pattern: /^\/api\/coverage\/store(?:\/(\d+))?$/,   name: 'Toko',            model: Store,           label: async (d) => `${d.name} (${d.type})` },
-  { pattern: /^\/api\/coverage\/product(?:\/(\d+))?$/, name: 'Produk Coverage', model: CoverageProduct, label: async (d) => `${(await productName(d.productId)) || '-'} (${d.type})` },
-  { pattern: /^\/api\/coverage\/status$/, name: 'Status Coverage', label: async (d) => {
-      const [store, cp] = await Promise.all([Store.findByPk(d.storeId), CoverageProduct.findByPk(d.coverageProductId)]);
-      const prod = cp ? await productName(cp.productId) : null;
-      return `${store?.name || '-'} — ${prod || '-'}: ${d.fulfilled ? 'Terpenuhi' : 'Belum terpenuhi'}`;
-    } },
-  { pattern: /^\/api\/coverage\/status\/bulk$/, name: 'Status Coverage', label: async (d) => `${(d.updates || []).length} status diubah` },
   { pattern: /^\/api\/auth\/register$/, name: 'User', label: async (d) => `${d.username} (${d.role || 'user'})` },
   { pattern: /^\/api\/auth\/(\d+)$/,    name: 'User', model: User, label: async (d) => d.username },
 ];

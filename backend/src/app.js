@@ -20,7 +20,6 @@ app.use('/api/auth', require('./modules/auth/auth.routes'));
 app.use('/api/master-table', require('./modules/master-table/master.routes'));
 app.use('/api/detail/product-performance', require('./modules/detail/productPerformance.routes'));
 app.use('/api/detail', require('./modules/detail/detail.routes'));
-app.use('/api/coverage', require('./modules/coverage/coverage.routes'));
 app.use('/api/activity-log', require('./modules/activity-log/activityLog.routes'));
 
 module.exports = app;

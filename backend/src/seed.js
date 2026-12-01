@@ -9,7 +9,7 @@
  *
  * Sumber data:
  *   - Master (2 brand, 11 sub brand, 77 produk, harga & isi per karton) dan
- *     toko + status coverage GT/MT  → data asli dari Data_Channel.xlsx (seed SQL lama)
+ *     daftar produk wajib Modern Trade & General Trade → data asli dari Data_Channel.xlsx (seed SQL lama)
  *   - Harga per tahun (2 tahun lalu, tahun lalu, tahun ini) → harga tahun ini = harga asli,
  *     tahun-tahun sebelumnya dihitung mundur dengan kenaikan bervariasi (ada yang naik tajam / turun)
  *   - Service Level, Forecast, Leadtime, Stock Distributor → dibangkitkan otomatis,
@@ -22,7 +22,6 @@ const sequelize = require('./config/database');
 const User = require('./models/user.model');
 const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-table.model');
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
-const { Store, CoverageProduct, StoreProductStatus } = require('./models/coverage.model');
 
 // ============================================================
 // 1. MASTER DATA (asli)
@@ -249,10 +248,10 @@ async function main() {
   try { ActivityLog = require('./models/activityLog.model'); } catch { /* Activity Log belum dipasang */ }
 
   const backup = backupDatabase();
-  console.log(backup ? `[1/7] Backup database → ${backup}` : '[1/7] Belum ada database, backup dilewati');
+  console.log(backup ? `[1/6] Backup database → ${backup}` : '[1/6] Belum ada database, backup dilewati');
 
   await sequelize.sync({ force: true });
-  console.log('[2/7] Tabel dibuat ulang');
+  console.log('[2/6] Tabel dibuat ulang');
 
   // ---------- User ----------
   await User.bulkCreate(await Promise.all(USERS.map(async ([username, pw, role]) => ({
@@ -289,7 +288,7 @@ async function main() {
     });
   }
   await ProductPrice.bulkCreate(priceRows);
-  console.log(`[3/7] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user, ${priceRows.length} harga tahunan (${THIS_YEAR - 2}–${THIS_YEAR})`);
+  console.log(`[3/6] Master: ${Object.keys(brandIds).length} brand, ${Object.keys(subIds).length} sub brand, ${products.length} produk, ${USERS.length} user, ${priceRows.length} harga tahunan (${THIS_YEAR - 2}–${THIS_YEAR})`);
 
   // ---------- Produk yang dijual tiap akun + minat pembeli per produk ----------
   // Produk utama & produk wajib selalu dijual; sisanya dipilih sesuai `carry`
@@ -351,7 +350,7 @@ async function main() {
   lt.sort((a, b) => a.eta.localeCompare(b.eta));
   await LeadtimeDelivery.bulkCreate(lt);
   const ltCount = (acc) => lt.filter((x) => x.account === acc).reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
-  console.log(`[4/7] Leadtime: ${lt.length} — ` + Object.keys(ACCOUNTS).map((a) =>
+  console.log(`[4/6] Leadtime: ${lt.length} — ` + Object.keys(ACCOUNTS).map((a) =>
     `${a} ${lt.filter((x) => x.account === a).length} (${Object.entries(ltCount(a)).map(([k, v]) => `${k} ${v}`).join(', ')})`).join('; '));
 
   // ---------- Service Level & Forecast (bulanan, per akun) ----------
@@ -382,7 +381,7 @@ async function main() {
   }
   await ServiceLevelPerformance.bulkCreate(sl);
   await Forecast.bulkCreate(fc);
-  console.log(`[5/7] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; ` + Object.keys(ACCOUNTS).map((a) => `${ACCOUNT_LABEL[a]} ${carried[a].length} produk`).join(', ') + ')');
+  console.log(`[5/6] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; ` + Object.keys(ACCOUNTS).map((a) => `${ACCOUNT_LABEL[a]} ${carried[a].length} produk`).join(', ') + ')');
 
   // ---------- Stock Distributor (stok gudang distributor → SAMA untuk Indomaret & Alfamart) ----------
   // Stok dicatat PER BATCH (produk + expire date), sama seperti aturan di aplikasi:
@@ -447,40 +446,7 @@ async function main() {
   const nearExpiry = slowMoving.size;
   await StockDistributor.bulkCreate(sd);
   const batchCount = sd.length / Object.keys(ACCOUNTS).length;
-  console.log(`[6/7] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk semua channel), ${nearExpiry} produk slow moving dengan expire date dekat`);
-
-  // ---------- Coverage GT & MT ----------
-  // GT: 10 toko × 5 SKU, MT: 10 produk pertama → status asli dari Data_Channel.xlsx.
-  // MT ditambah 40 produk lain (total 50) dengan status dibangkitkan per toko.
-  const productByName = Object.fromEntries(products.map((p) => [p.name, p]));
-  const MT_TOTAL = 50;
-  const extraMt = products
-    .filter((p) => !COVERAGE_MT.products.includes(p.name))
-    .sort((a, b) => (b.utama - a.utama) || (b.base - a.base)) // produk laris dulu
-    .slice(0, MT_TOTAL - COVERAGE_MT.products.length)
-    .map((p) => p.name);
-  const MT_STORE_RATE = { 'Mirota Godean': 0.78, 'Mirota Malioboro': 0.82, 'Luwes 1': 0.7, 'Luwes 2': 0.74, 'Mirota Kasihan': 0.66 };
-
-  let statusCount = 0;
-  for (const [type, cov] of [['GT', COVERAGE_GT], ['MT', COVERAGE_MT]]) {
-    const missing = cov.products.filter((n) => !productByName[n]);
-    if (missing.length) throw new Error(`Produk coverage ${type} tidak ada di master: ${missing.join(', ')}`);
-    const productNames = type === 'MT' ? [...cov.products, ...extraMt] : cov.products;
-    const stores = await Store.bulkCreate(Object.keys(cov.stores).map((name) => ({ name, type })));
-    const cps = await CoverageProduct.bulkCreate(productNames.map((n) => ({ type, productId: productByName[n].id })));
-    const statuses = [];
-    stores.forEach((st) => {
-      productNames.forEach((name, i) => {
-        const asli = cov.stores[st.name][i]; // undefined untuk produk tambahan
-        const p = productByName[name];
-        const fulfilled = asli !== undefined ? asli === 1 : rand() < MT_STORE_RATE[st.name] + (p.utama ? 0.12 : 0);
-        statuses.push({ storeId: st.id, coverageProductId: cps[i].id, fulfilled });
-      });
-    });
-    await StoreProductStatus.bulkCreate(statuses);
-    statusCount += statuses.length;
-  }
-  console.log(`[7/7] Coverage: GT ${Object.keys(COVERAGE_GT.stores).length} toko × ${COVERAGE_GT.products.length} produk, MT ${Object.keys(COVERAGE_MT.stores).length} toko × ${MT_TOTAL} produk (${statusCount} status)`);
+  console.log(`[6/6] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk semua channel), ${nearExpiry} produk slow moving dengan expire date dekat`);
 
   // ---------- Activity Log (contoh riwayat 14 hari terakhir, kalau fitur sudah dipasang) ----------
   if (ActivityLog) {

@@ -12,10 +12,6 @@ router.put   ('/leadtime/:id', auth, admin, validate(rules.leadtime),         ct
 router.delete('/leadtime/:id', auth, admin,                                   ctrl.hapusLeadtime);
 
 // STOCK INDOMARET
-router.get   ('/stock-indomaret',     auth,             ctrl.getStockIndomaret);
-router.post  ('/stock-indomaret',     auth, admin, validate(rules.stockIndomaret),   ctrl.addStockIndomaret);
-router.put   ('/stock-indomaret/:id', auth, admin, validate(rules.stockIndomaret),   ctrl.editStockIndomaret);
-router.delete('/stock-indomaret/:id', auth, admin,                                   ctrl.hapusStockIndomaret);
 
 // SERVICE LEVEL
 router.get   ('/service-level/sales-per-brand', auth,             ctrl.getSalesPerBrand);

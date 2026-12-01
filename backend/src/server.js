@@ -11,7 +11,6 @@ const sequelize = require('./config/database');
 
 require('./models/master-table.model');
 require('./models/detail.model');
-require('./models/coverage.model');
 
 const PORT = process.env.PORT || 3000;
 
@@ -29,7 +28,6 @@ sequelize.sync({ alter: false  }).then(() => {
     console.log(`  GET/POST /api/master-table/product`);
     console.log(`\n[DETAIL]`);
     console.log(`  GET/POST /api/detail/leadtime`);
-    console.log(`  GET/POST /api/detail/stock-indomaret`);
     console.log(`  GET/POST /api/detail/service-level`);
     console.log(`  GET      /api/detail/service-level/sales-per-brand`);
     console.log(`  GET/POST /api/detail/stock-distributor`);

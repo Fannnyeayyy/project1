@@ -5,7 +5,7 @@
  * Leadtime: auto-add Stock Distributor saat status = 'Delivered'.
  * Harga per karton mengikuti harga tahunan produk (lihat utils/productPrice.util.js).
  */
-const { LeadtimeDelivery, StockIndomaret, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
+const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { fn, col, Op } = require('sequelize');
 const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.util');
@@ -93,29 +93,6 @@ const updateLeadtime = async (id, data) => {
 };
 
 const deleteLeadtime = async (id) => LeadtimeDelivery.destroy({ where: { id } });
-
-// ── STOCK INDOMARET
-const findAllStockIndomaret = async ({ brandId, subBrandId, periodDate, account } = {}) => {
-  const where = {};
-  if (brandId)    where.brandId    = parseInt(brandId);
-  if (subBrandId) where.subBrandId = parseInt(subBrandId);
-  if (periodDate) where.periodDate = periodDate;
-  if (account)    where.account    = account;
-  return StockIndomaret.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
-};
-const createStockIndomaret = async (data) => {
-  const harga = await getHarga(data.productId, data.periodDate);
-  data.totalValue = (parseInt(data.avgL3m) || 0) * harga;
-  return StockIndomaret.create(data);
-};
-const updateStockIndomaret = async (id, data) => {
-  const r = await StockIndomaret.findByPk(id);
-  if (!r) return null;
-  const harga = await getHarga(data.productId || r.productId, data.periodDate || r.periodDate);
-  data.totalValue = (parseInt(data.avgL3m ?? r.avgL3m) || 0) * harga;
-  return r.update(data);
-};
-const deleteStockIndomaret = async (id) => StockIndomaret.destroy({ where: { id } });
 
 // ── SERVICE LEVEL PERFORMANCE
 const findAllServiceLevel = async ({ brandId, subBrandId, periodDate, account } = {}) => {
@@ -257,7 +234,6 @@ const deleteForecast = async (id) => Forecast.destroy({ where: { id } });
 
 module.exports = {
   findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime,
-  findAllStockIndomaret, createStockIndomaret, updateStockIndomaret, deleteStockIndomaret,
   findAllServiceLevel, getTotalSalesPerBrand, createServiceLevel, updateServiceLevel, deleteServiceLevel,
   findAllStockDistributor, createStockDistributor, updateStockDistributor, deleteStockDistributor,
   findAllForecast, getLatestForecastPerBrand, createForecast, updateForecast, deleteForecast,

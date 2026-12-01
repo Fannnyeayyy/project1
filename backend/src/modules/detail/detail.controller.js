@@ -15,10 +15,6 @@ exports.editLeadtime  = async (req, res) => respond(res, await svc.editLeadtime(
 exports.hapusLeadtime = async (req, res) => respond(res, await svc.hapusLeadtime(req.params.id));
 
 // ── STOCK INDOMARET ─
-exports.getStockIndomaret   = async (req, res) => respond(res, await svc.getStockIndomaret(req.query));
-exports.addStockIndomaret   = async (req, res) => respond(res, await svc.addStockIndomaret(req.body));
-exports.editStockIndomaret  = async (req, res) => respond(res, await svc.editStockIndomaret(req.params.id, req.body));
-exports.hapusStockIndomaret = async (req, res) => respond(res, await svc.hapusStockIndomaret(req.params.id));
 
 // ── SERVICE LEVEL 
 exports.getServiceLevel    = async (req, res) => respond(res, await svc.getServiceLevel(req.query));

@@ -16,10 +16,6 @@ exports.editLeadtime   = async (id, b) => { try { const d = await repo.updateLea
 exports.hapusLeadtime  = async (id) => { try { await repo.deleteLeadtime(id); return ok(null, 'Leadtime berhasil dihapus'); } catch(e) { return err(e); } };
 
 // ── STOCK INDOMARET
-exports.getStockIndomaret   = async (f) => { try { return ok(await repo.findAllStockIndomaret(f)); } catch(e) { return err(e); } };
-exports.addStockIndomaret   = async (b) => { try { return ok(await repo.createStockIndomaret(b), 'Stock Indomaret berhasil ditambahkan'); } catch(e) { return err(e); } };
-exports.editStockIndomaret  = async (id, b) => { try { const d = await repo.updateStockIndomaret(id, b); return d ? ok(d, 'Stock Indomaret berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
-exports.hapusStockIndomaret = async (id) => { try { await repo.deleteStockIndomaret(id); return ok(null, 'Stock Indomaret berhasil dihapus'); } catch(e) { return err(e); } };
 
 // ── SERVICE LEVEL PERFORMANCE
 exports.getServiceLevel    = async (f) => { try { return ok(await repo.findAllServiceLevel(f)); } catch(e) { return err(e); } };
