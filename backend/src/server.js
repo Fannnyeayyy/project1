@@ -14,8 +14,13 @@ require('./models/detail.model');
 
 const PORT = process.env.PORT || 3000;
 
-sequelize.sync({ alter: false  }).then(() => {
+const User = require('./models/user.model');
+
+sequelize.sync({ alter: false  }).then(async () => {
   console.log('[DB] Database synced');
+  // Role lama 'user' → 'staff' (sekali jalan, aman diulang)
+  const [moved] = await User.update({ role: 'staff' }, { where: { role: 'user' } });
+  if (moved) console.log(`[DB] ${moved} akun role 'user' diubah jadi 'staff'`);
   app.listen(PORT, () => {
     console.log(`[SERVER] Running at http://localhost:${PORT}`);
     console.log(`\n[AUTH]`);

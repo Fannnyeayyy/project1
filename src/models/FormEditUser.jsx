@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useFormValidation, v } from "../hooks/useFormValidation";
+import { ROLES, normalizeRole } from "../constants/roles";
 
 const RULES = {
   username: v.required('Username'),
@@ -12,15 +13,15 @@ const ls = { fontSize: 12, fontWeight: 600, color: "#64748b", display: "block", 
 const Err = ({ msg }) => msg ? <span className="flex items-center gap-1 mt-1 text-xs" style={{ color: "#ef4444" }}><AlertCircle size={11} />{msg}</span> : null;
 
 function FormEditUser({ isOpen, onClose, onSubmit, editData }) {
-  const [form, setForm] = useState({ username: "", password: "", role: "user" });
+  const [form, setForm] = useState({ username: "", password: "", role: "staff" });
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const { errors, validate, clearError } = useFormValidation(RULES);
 
   useEffect(() => {
     setForm(editData
-      ? { username: editData.username ?? "", password: "", role: editData.role ?? "user" }
-      : { username: "", password: "", role: "user" }
+      ? { username: editData.username ?? "", password: "", role: normalizeRole(editData.role) || "staff" }
+      : { username: "", password: "", role: "staff" }
     );
   }, [editData, isOpen]);
 
@@ -74,8 +75,7 @@ function FormEditUser({ isOpen, onClose, onSubmit, editData }) {
             <label style={ls}>Role <span style={{ color: "#ef4444" }}>*</span></label>
             <select value={form.role} onChange={e => set('role', e.target.value)}
               style={{ ...ic(errors.role), appearance: "none" }}>
-              <option value="user">User</option>
-              <option value="admin">Admin</option>
+              {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
             </select>
           </div>
           <div className="flex gap-3 pt-2">

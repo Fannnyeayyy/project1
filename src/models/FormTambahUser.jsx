@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { X, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useFormValidation, v } from "../hooks/useFormValidation";
+import { ROLES } from "../constants/roles";
 
 const RULES = {
   username: v.required('Username'),
@@ -10,7 +11,7 @@ const RULES = {
 const ic = (err) => ({ border: `1px solid ${err ? '#ef4444' : '#e2e8f0'}`, borderRadius: 8, padding: "8px 12px", fontSize: 14, color: "#1e293b", width: "100%", outline: "none", background: "white" });
 const ls = { fontSize: 12, fontWeight: 600, color: "#64748b", display: "block", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" };
 const Err = ({ msg }) => msg ? <span className="flex items-center gap-1 mt-1 text-xs" style={{ color: "#ef4444" }}><AlertCircle size={11} />{msg}</span> : null;
-const EMPTY = { username: "", password: "", role: "user" };
+const EMPTY = { username: "", password: "", role: "staff" };
 
 function FormTambahUser({ isOpen, onClose, onSubmit }) {
   const [form, setForm] = useState(EMPTY);
@@ -58,8 +59,7 @@ function FormTambahUser({ isOpen, onClose, onSubmit }) {
           <div>
             <label style={ls}>Role <span style={{color:"#ef4444"}}>*</span></label>
             <select value={form.role} onChange={e => set('role', e.target.value)} style={{ ...ic(errors.role), appearance: "none" }}>
-              <option value="user">User</option>
-              <option value="admin">Admin</option>
+              {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
             </select>
             <Err msg={errors.role} />
           </div>

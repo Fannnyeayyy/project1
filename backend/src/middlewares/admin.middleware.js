@@ -1,5 +1,5 @@
 module.exports = (req, res, next) => {
-  if (req.user.role !== 'admin') {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
     return res.status(403).json({
       message: 'Admin only'
     });

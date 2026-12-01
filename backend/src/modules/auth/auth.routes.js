@@ -13,7 +13,7 @@ router.post('/login', loginLimiter, validate(rules.login), controller.login);
 router.post('/register', authMiddleware, adminMiddleware, validate(rules.register), controller.register);
 
 // Auth Route
-router.get('/', authMiddleware, controller.getAllUsers);
+router.get('/', authMiddleware, adminMiddleware, controller.getAllUsers);
 router.get('/:id', authMiddleware, adminMiddleware, controller.getUserById);
 
 // DELETE, UPDATE — hanya admin

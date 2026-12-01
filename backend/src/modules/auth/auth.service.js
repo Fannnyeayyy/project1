@@ -1,7 +1,7 @@
 const repo = require('./auth.repository');
 const { generateToken } = require('../../utils/jwt');
 
-const register = async (username, password, role = 'user') => {
+const register = async (username, password, role = 'staff') => {
   const exist = await repo.findByUsername(username);
   if (exist) throw new Error('Username already exists');
   return repo.createUser(username, password, role);

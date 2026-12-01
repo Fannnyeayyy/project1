@@ -1,5 +1,6 @@
 import { LogOut } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
+import { roleInfo } from "../constants/roles";
 
 const PAGE_TITLES = {
   "/dashboard": "Dashboard",
@@ -16,8 +17,8 @@ function Navbar() {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const username = user.name || user.username || "User";
-  const role = (user.role || "user").toLowerCase();
-  const roleLabel = role === "admin" ? "Administrator" : "User";
+  const role = roleInfo(user.role);
+  const roleLabel = role.title;
   const initial = username.charAt(0).toUpperCase();
 
   const pageTitle = PAGE_TITLES[location.pathname] || "Dashboard";
@@ -40,7 +41,7 @@ function Navbar() {
           </div>
           <div
             className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
-            style={{ background: role === "admin" ? "linear-gradient(135deg, #2563eb, #60a5fa)" : "linear-gradient(135deg, #10b981, #6ee7b7)" }}
+            style={{ background: role.avatar }}
           >
             {initial}
           </div>

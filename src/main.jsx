@@ -9,8 +9,8 @@ import UserPage from "./pages/User.jsx";
 import MasterTable from "./pages/MasterTable.jsx";
 import ActivityLog from "./pages/ActivityLog.jsx";
 import Home from "./pages/Home.jsx";
-import ProtectedAdmin from "./routes/ProtectedAdmin.jsx";
-import ProtectedUser from "./routes/ProtectedUser.jsx";
+import Driver from "./pages/Driver.jsx";
+import ProtectedRole from "./routes/ProtectedRole.jsx";
 import ProtectedAuth from "./routes/ProtectedAuth.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
@@ -26,8 +26,8 @@ createRoot(document.getElementById("root")).render(
           <Route path="/login" element={<Login />} />
         </Route>
 
-        {/* Protected routes — semua user yang sudah login */}
-        <Route element={<ProtectedUser />}>
+        {/* Admin & staff (staff hanya bisa melihat, tanpa Add / Edit / Delete) */}
+        <Route element={<ProtectedRole allow={["admin", "staff"]} />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/detail" element={<Navigate to="/detail/key-account/indomaret" replace />} />
           <Route path="/detail/key-account" element={<Navigate to="/detail/key-account/indomaret" replace />} />
@@ -40,10 +40,15 @@ createRoot(document.getElementById("root")).render(
         </Route>
 
         {/* Admin only routes */}
-        <Route element={<ProtectedAdmin />}>
+        <Route element={<ProtectedRole allow={["admin"]} />}>
           <Route path="/user" element={<UserPage />} />
           <Route path="/master-table" element={<MasterTable />} />
           <Route path="/activity-log" element={<ActivityLog />} />
+        </Route>
+
+        {/* Driver: tampilan sendiri */}
+        <Route element={<ProtectedRole allow={["driver"]} />}>
+          <Route path="/driver" element={<Driver />} />
         </Route>
 
         {/* 404 */}

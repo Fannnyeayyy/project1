@@ -12,8 +12,8 @@ const User = sequelize.define('User', {
     allowNull: false
   },
   role: {
-    type: DataTypes.STRING,
-    defaultValue: 'user'
+    type: DataTypes.STRING, // admin | staff | driver
+    defaultValue: 'staff'
   }
 });
 

@@ -1,5 +1,6 @@
 import React from "react";
 import { Trash2, Edit } from "lucide-react";
+import { roleInfo } from "../../constants/roles";
 
 function UserTable({ users, showPassword, onTogglePassword, onEdit, onDelete }) {
   return (
@@ -53,13 +54,9 @@ function UserTable({ users, showPassword, onTogglePassword, onEdit, onDelete }) 
                 <td className="px-6 py-3.5">
                   <span
                     className="text-xs font-semibold px-2.5 py-1 rounded-full"
-                    style={
-                      user.role === "admin"
-                        ? { background: "#dbeafe", color: "#2563eb" }
-                        : { background: "#f1f5f9", color: "#64748b" }
-                    }
+                    style={roleInfo(user.role).badge}
                   >
-                    {user.role === "admin" ? "Admin" : "User"}
+                    {roleInfo(user.role).label}
                   </span>
                 </td>
 

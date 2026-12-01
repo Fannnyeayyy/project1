@@ -20,7 +20,7 @@ const validate = (ruleSet) => (req, res, next) => {
 
 // Channel penjualan: Key Account (Indomaret, Alfamart), Modern Trade (mt), General Trade (gt)
 const ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
-const ROLES    = ['admin', 'user'];
+const { ROLES } = require('./role.middleware'); // admin, staff, driver
 
 const r = {
   required:     (label) => (v) => (!v && v !== 0) || String(v).trim() === '' ? `${label} wajib diisi` : null,

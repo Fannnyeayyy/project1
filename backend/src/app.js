@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const { activityLogger } = require('./middlewares/activityLog.middleware');
+const auth = require('./middlewares/auth.middleware');
+const { allowRoles } = require('./middlewares/role.middleware');
 const app = express();
 
 // Hanya frontend yang terdaftar di .env (CORS_ORIGIN) yang boleh memanggil API ini
@@ -17,9 +19,12 @@ app.use(express.json());
 app.use(activityLogger);
 
 app.use('/api/auth', require('./modules/auth/auth.routes'));
-app.use('/api/master-table', require('./modules/master-table/master.routes'));
-app.use('/api/detail/product-performance', require('./modules/detail/productPerformance.routes'));
-app.use('/api/detail', require('./modules/detail/detail.routes'));
+// Data Master Table & Detail: hanya admin & staff (driver tidak boleh).
+// Tambah / edit / hapus tetap dibatasi admin di masing-masing route.
+const adminOrStaff = [auth, allowRoles('admin', 'staff')];
+app.use('/api/master-table', adminOrStaff, require('./modules/master-table/master.routes'));
+app.use('/api/detail/product-performance', adminOrStaff, require('./modules/detail/productPerformance.routes'));
+app.use('/api/detail', adminOrStaff, require('./modules/detail/detail.routes'));
 app.use('/api/activity-log', require('./modules/activity-log/activityLog.routes'));
 
 module.exports = app;

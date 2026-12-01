@@ -124,7 +124,8 @@ const PRODUCTS = [
 const USERS = [
   ['admin', 'admin123', 'admin'],
   ['manager', 'manager123', 'admin'],
-  ['user1', 'user123', 'user'],
+  ['staff', 'staff123', 'staff'],
+  ['driver', 'driver123', 'driver'],
 ];
 
 // ============================================================
@@ -250,6 +251,12 @@ async function main() {
   const backup = backupDatabase();
   console.log(backup ? `[1/6] Backup database → ${backup}` : '[1/6] Belum ada database, backup dilewati');
 
+  // Hapus SEMUA tabel lama dulu (termasuk tabel fitur yang sudah dibuang, mis. coverage & stock indomaret),
+  // supaya relasi ke tabel lama tidak bikin error saat tabel dibuat ulang
+  await sequelize.query('PRAGMA foreign_keys = OFF');
+  const [oldTables] = await sequelize.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  for (const { name } of oldTables) await sequelize.query(`DROP TABLE IF EXISTS \`${name}\``);
+  await sequelize.query('PRAGMA foreign_keys = ON');
   await sequelize.sync({ force: true });
   console.log('[2/6] Tabel dibuat ulang');
 

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from "react-router";
 import BrandMark from "../components/BrandMark";
 import { APP_NAME } from "../constants/brand";
 import API_BASE_URL from "../constants/apiConfig";
+import { homePathFor } from "../constants/roles";
 
 function Login() {
   const [username, setUsername] = useState("");
@@ -40,8 +41,8 @@ function Login() {
       localStorage.setItem("token", data.access_token);
       localStorage.setItem("user", JSON.stringify(data.user));
         
-        // Redirect ke dashboard
-        navigate("/dashboard");
+        // Admin & staff → Dashboard, driver → halaman driver
+        navigate(homePathFor(data.user?.role));
       } else {
         // Login gagal
         setError(data.message || "Incorrect username or password!");
