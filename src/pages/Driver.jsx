@@ -18,67 +18,13 @@ import StatusChip from "../components/detail/StatusChip";
 import Toast from "../components/Toast";
 import { clearSession } from "../utils/auth";
 import { getMyTasks, advanceStep, reportIssue } from "../services/trackingService";
-import { STEPS, LAST_STEP, NEXT_ACTION, stepLabel, fullAddress, fmtDateTime } from "../constants/tracking";
+import { LAST_STEP, NEXT_ACTION, stepLabel, fullAddress } from "../constants/tracking";
+import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
 
 const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const mapsUrl = (loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(loc))}`;
-
-// ── Progress 6 tahap ─────────────────────────────────────────────────────────
-function StepProgress({ step }) {
-  return (
-    <div className="flex items-start">
-      {STEPS.map((s, i) => {
-        const done = s.no <= step;
-        return (
-          <div key={s.no} className="flex-1 flex flex-col items-center relative">
-            {i > 0 && (
-              <div className="absolute top-[9px] right-1/2 w-full h-[3px]" style={{ background: s.no <= step ? "#2563eb" : "#e2e8f0" }} />
-            )}
-            <div className="relative z-10 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-              style={done ? { background: "#2563eb", color: "white" } : { background: "white", color: "#94a3b8", border: "2px solid #e2e8f0" }}>
-              {s.no}
-            </div>
-            <span className="text-[10px] mt-1 text-center leading-tight" style={{ color: s.no === step ? "#1e293b" : "#94a3b8", fontWeight: s.no === step ? 700 : 500 }}>
-              {s.short}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Riwayat (timeline) ──────────────────────────────────────────────────────
-function Timeline({ logs = [] }) {
-  if (!logs.length) return <p className="text-xs" style={{ color: "#94a3b8" }}>No history yet.</p>;
-  return (
-    <ol className="flex flex-col gap-3">
-      {logs.map((l) => {
-        const issue = l.event === "issue";
-        const cancel = l.event === "cancel";
-        const color = issue ? "#ef4444" : cancel ? "#6b7280" : "#2563eb";
-        return (
-          <li key={l.id} className="flex gap-3">
-            <div className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ background: color }} />
-            <div className="flex-1 min-w-0">
-              <div className="flex justify-between gap-2">
-                <span className="text-sm font-semibold" style={{ color: issue ? "#ef4444" : "#1e293b" }}>{l.label}</span>
-                <span className="text-xs shrink-0" style={{ color: "#94a3b8" }}>{fmtDateTime(l.createdAt)}</span>
-              </div>
-              <p className="text-xs" style={{ color: "#64748b" }}>
-                {l.username ? `by ${l.username}` : ""}
-                {l.qty != null && ` · ${l.qty} cartons`}
-              </p>
-              {l.note && <p className="text-xs mt-0.5 italic" style={{ color: "#475569" }}>"{l.note}"</p>}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 // ── Asal / tujuan ───────────────────────────────────────────────────────────
 function Place({ label, loc, highlight }) {
@@ -124,8 +70,8 @@ function TaskCard({ task, onNext, onIssue, history = false }) {
         {/* Judul */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold" style={{ color: "#94a3b8" }}>
-              {task.shipmentNo || `Order #${task.id}`} · Inbound
+            <p className="text-xs font-semibold flex items-center gap-2" style={{ color: "#94a3b8" }}>
+              <DirectionTag direction={task.direction} /> <span className="whitespace-nowrap truncate">{task.shipmentNo || `Order #${task.id}`}</span>
             </p>
             <p className="text-base font-bold leading-snug" style={{ color: "#1e293b" }}>{task.product?.name}</p>
             <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
@@ -272,6 +218,11 @@ function StepForm({ task, onCancel, onDone }) {
               <input type="number" inputMode="numeric" min="1" max={task.qtyOrder} value={qtyLoaded} onChange={(e) => setQtyLoaded(e.target.value)} style={inp} />
               <span className="text-xs" style={{ color: "#94a3b8" }}>Ordered: {task.qtyOrder} cartons. Check the count matches the delivery note.</span>
             </div>
+            {task.direction === "outbound" && (
+              <div className="rounded-xl p-3 text-sm" style={{ background: "#ecfeff", color: "#0e7490" }}>
+                These cartons are taken out of the warehouse stock, nearest expiry date first (FEFO).
+              </div>
+            )}
           </>
         )}
 
@@ -281,7 +232,7 @@ function StepForm({ task, onCancel, onDone }) {
         {next === 5 && (
           <>
             <div>
-              <label style={lbl}>Cartons received in good condition</label>
+              <label style={lbl}>{task.direction === "outbound" ? "Cartons accepted by customer" : "Cartons received in good condition"}</label>
               <input type="number" inputMode="numeric" min="0" max={loaded} value={qtyReceived} onChange={(e) => setQtyReceived(e.target.value)} style={inp} autoFocus />
               <span className="text-xs" style={{ color: "#94a3b8" }}>Loaded: {loaded} cartons</span>
             </div>
@@ -294,7 +245,9 @@ function StepForm({ task, onCancel, onDone }) {
 
         {next === 6 && (
           <div className="rounded-xl p-3 text-sm" style={{ background: "#f0fdf4", color: "#15803d" }}>
-            Finishing this delivery adds <strong>{task.qtyReceived ?? loaded} cartons</strong> to the warehouse stock.
+            {task.direction === "outbound"
+              ? <>Delivery to <strong>{task.destination?.name}</strong> is complete: <strong>{task.qtyReceived ?? loaded} cartons</strong> received by the customer.</>
+              : <>Finishing this delivery adds <strong>{task.qtyReceived ?? loaded} cartons</strong> to the warehouse stock.</>}
           </div>
         )}
 

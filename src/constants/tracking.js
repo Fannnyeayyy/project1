@@ -22,6 +22,14 @@ export const NEXT_ACTION = {
   6: "Check Out & Finish",
 };
 
+// Arah pengiriman: inbound = pabrik → gudang (stok +), outbound = gudang → customer (stok − FEFO)
+export const DIRECTIONS = [
+  { key: "inbound",  label: "Inbound",  arrow: "↓", color: "#7c3aed", bg: "#ede9fe", origin: "factory",   destination: "warehouse", hint: "Factory → Warehouse" },
+  { key: "outbound", label: "Outbound", arrow: "↑", color: "#0891b2", bg: "#cffafe", origin: "warehouse", destination: "customer",  hint: "Warehouse → Customer" },
+];
+export const DIRECTION = Object.fromEntries(DIRECTIONS.map((d) => [d.key, d]));
+export const TRACKING_STATUS = ["On Process", "Delayed", "Delivered", "Cancelled"];
+
 export const LOCATION_TYPES = [
   { key: "factory",   label: "Factory",   color: "#7c3aed", bg: "#ede9fe" },
   { key: "warehouse", label: "Warehouse", color: "#2563eb", bg: "#dbeafe" },

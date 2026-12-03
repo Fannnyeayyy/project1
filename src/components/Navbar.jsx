@@ -10,6 +10,7 @@ const PAGE_TITLES = {
   "/detail/general-trade": "General Trade",
   "/master-table": "Master Table",
   "/user": "User Management",
+  "/order-tracking": "Order Tracking",
 };
 
 function Navbar() {

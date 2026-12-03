@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck, ScrollText } from "lucide-react";
+import { Home, FileText, User, ChevronsLeft, Table2, ChevronDown, Truck, ScrollText, MapPinned } from "lucide-react";
 
 // Identitas aplikasi — diatur di src/constants/brand.js
 import { APP_NAME, COMPANY, APP_VERSION } from "../constants/brand";
@@ -32,6 +32,7 @@ function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const allMenuItems = [
     { name: "Dashboard",    path: "/dashboard",    icon: Home,     section: "Main" },
     { name: "Detail",       path: "/detail",       icon: FileText, section: "Main", hasDropdown: true },
+    { name: "Order Tracking", path: "/order-tracking", icon: MapPinned, section: "Main" },
     { name: "Master Table",  path: "/master-table",  icon: Table2,     section: "Admin" },
     { name: "User",          path: "/user",          icon: User,       section: "Admin" },
     { name: "Activity Log",  path: "/activity-log",  icon: ScrollText, section: "Admin" },

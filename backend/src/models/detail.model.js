@@ -27,7 +27,7 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   notes:      { type: DataTypes.TEXT, allowNull: true },
   account:    accountField,
   // ── Order Tracking (lihat models/tracking.model.js & utils/tracking.util.js)
-  direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' }, // inbound: pabrik → gudang
+  direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' }, // inbound: pabrik → gudang · outbound: gudang → customer
   originId:      { type: DataTypes.INTEGER, allowNull: true },  // lokasi asal (tabel locations)
   destinationId: { type: DataTypes.INTEGER, allowNull: true },  // lokasi tujuan
   driverId:      { type: DataTypes.INTEGER, allowNull: true },  // user role driver
@@ -36,7 +36,8 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   qtyLoaded:     { type: DataTypes.INTEGER, allowNull: true },  // qty dimuat (tahap 2)
   qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },  // qty diterima baik (tahap 5)
   qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },  // qty rusak / kurang (tahap 5)
-  stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // stok sudah ditambahkan?
+  stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // stok sudah ditambah (inbound) / dikurangi (outbound)?
+  stockBatches:  { type: DataTypes.TEXT, allowNull: true },     // outbound: batch yang dikurangi (JSON), untuk dikembalikan kalau batal
 }, defaultOptions);
 
 // ── SERVICE LEVEL PERFORMANCE

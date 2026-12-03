@@ -40,6 +40,9 @@ const MODULES = [
   // Driver update tahap / lapor kendala → dicatat sebagai Edit di modul Order Tracking
   { pattern: /^\/api\/driver\/tasks\/(\d+)\/(?:step|issue)$/, name: 'Order Tracking', model: LeadtimeDelivery, action: 'Edit',
     label: async (d, req) => `${await detailLabel(d)} — ${req.path.endsWith('/issue') ? 'Issue Reported' : stepLabel((d.trackingStep || 0) + 1)}` },
+  { pattern: /^\/api\/tracking$/, name: 'Order Tracking', label: async (d) => `${await detailLabel({ ...d, account: d.account })} — ${d.direction === 'outbound' ? 'Outbound' : 'Inbound'} ${d.qtyOrder || ''} ctn` },
+  { pattern: /^\/api\/tracking\/(\d+)\/cancel$/, name: 'Order Tracking', model: LeadtimeDelivery, action: 'Edit',
+    label: async (d) => `${await detailLabel(d)} — Cancelled` },
   { pattern: /^\/api\/auth\/register$/, name: 'User', label: async (d) => `${d.username} (${d.role || 'user'})` },
   { pattern: /^\/api\/auth\/(\d+)$/,    name: 'User', model: User, label: async (d) => d.username },
 ];

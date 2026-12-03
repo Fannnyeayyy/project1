@@ -1,30 +1,123 @@
+/**
+ * driver.routes.js — API khusus role driver (hanya pengiriman yang ditugaskan ke dirinya).
+ *   GET  /api/driver/tasks?scope=active|history
+ *   POST /api/driver/tasks/:id/step   { step, shipmentNo, qtyLoaded, qtyReceived, note }
+ *   POST /api/driver/tasks/:id/issue  { note }   → Lapor Kendala (status Delayed)
+ * Outbound: stok gudang dikurangi FEFO saat tahap 2 (Loaded & Verified).
+ */
 const express = require('express');
 const router = express.Router();
-const controller = require('./master.controller');
-const priceController = require('./productPrice.controller');
-const authMiddleware  = require('../../middlewares/auth.middleware');
-const adminMiddleware = require('../../middlewares/admin.middleware');
-const { validate, rules } = require('../../middlewares/validators');
+const { Op } = require('sequelize');
+const { LeadtimeDelivery } = require('../../models/detail.model');
+const { Brand, Product } = require('../../models/master-table.model');
+const { TrackingLog } = require('../../models/tracking.model');
+const { includeTracking, applyStock, logTracking, deductStockFEFO } = require('../detail/detail.repository');
+const { LAST_STEP, stepLabel, ACTIVE_STATUS } = require('../../utils/tracking.util');
 
-router.post  ('/product',     authMiddleware, adminMiddleware, validate(rules.product), controller.createProduct);
-router.get   ('/product/list', authMiddleware, controller.getAllProducts);
-router.get   ('/product/:id',  authMiddleware, controller.getProductById);
-router.put   ('/product/:id',  authMiddleware, adminMiddleware, validate(rules.product), controller.updateProduct);
-router.delete('/product/:id',  authMiddleware, adminMiddleware, controller.deleteProduct);
+const fail = (res, code, message) => res.status(code).json({ success: false, message });
 
-// Harga per tahun (riwayat harga) — 1 produk bisa punya harga berbeda tiap tahun
-router.get   ('/product/:id/prices', authMiddleware, priceController.getPrices);
-router.put   ('/product/:id/prices', authMiddleware, adminMiddleware, priceController.savePrices);
+const taskInclude = [
+  { model: Brand, attributes: ['id', 'name'] },
+  { model: Product, attributes: ['id', 'name', 'qtyPerCarton'] },
+  ...includeTracking,
+  { model: TrackingLog, as: 'logs' },
+];
+const logOrder = [[{ model: TrackingLog, as: 'logs' }, 'createdAt', 'ASC'], [{ model: TrackingLog, as: 'logs' }, 'id', 'ASC']];
 
-router.post  ('/sub-brand',     authMiddleware, adminMiddleware, validate(rules.subBrand), controller.createSubBrand);
-router.get   ('/sub-brand/list', authMiddleware, controller.getAllSubBrands);
-router.get   ('/sub-brand/:id',  authMiddleware, controller.getSubBrandById);
-router.put   ('/sub-brand/:id',  authMiddleware, adminMiddleware, validate(rules.subBrand), controller.updateSubBrand);
-router.delete('/sub-brand/:id',  authMiddleware, adminMiddleware, controller.deleteSubBrand);
+const findMyTask = (id, userId) => LeadtimeDelivery.findOne({ where: { id, driverId: userId, trackingStep: { [Op.ne]: null } } });
 
-router.get   ('/',    authMiddleware, controller.getAllBrands);
-router.post  ('/',    authMiddleware, adminMiddleware, validate(rules.brand), controller.createBrand);
-router.put   ('/:id', authMiddleware, adminMiddleware, validate(rules.brand), controller.editBrand);
-router.delete('/:id', authMiddleware, adminMiddleware, controller.deleteBrand);
+router.get('/tasks', async (req, res) => {
+  try {
+    const history = req.query.scope === 'history';
+    const rows = await LeadtimeDelivery.findAll({
+      where: {
+        driverId: req.user.id,
+        trackingStep: { [Op.ne]: null },
+        status: history ? { [Op.in]: ['Delivered', 'Cancelled'] } : { [Op.in]: ACTIVE_STATUS },
+      },
+      include: taskInclude,
+      order: [history ? ['updatedAt', 'DESC'] : ['eta', 'ASC'], ...logOrder],
+      limit: history ? 50 : undefined,
+    });
+    res.json({ success: true, data: rows });
+  } catch (e) { fail(res, 500, e.message); }
+});
+
+const toInt = (v) => (v === '' || v === null || v === undefined ? NaN : parseInt(v));
+
+router.post('/tasks/:id/step', async (req, res) => {
+  try {
+    const task = await findMyTask(req.params.id, req.user.id);
+    if (!task) return fail(res, 404, 'Pengiriman tidak ditemukan');
+    if (!ACTIVE_STATUS.includes(task.status)) return fail(res, 400, `Pengiriman sudah ${task.status}`);
+
+    const next = task.trackingStep + 1;
+    if (next > LAST_STEP) return fail(res, 400, 'Pengiriman sudah selesai');
+    // Cegah dobel klik / layar yang belum di-refresh: tahap yang dikirim harus tahap berikutnya
+    if (req.body.step !== undefined && toInt(req.body.step) !== next) {
+      return fail(res, 409, 'Tahap pengiriman sudah berubah, muat ulang halaman');
+    }
+
+    const note = String(req.body.note || '').trim().slice(0, 500) || null;
+    const update = { trackingStep: next, status: next === LAST_STEP ? 'Delivered' : 'On Process' };
+    let qty = null;
+
+    if (next === 2) { // Dimuat & diverifikasi
+      const shipmentNo = String(req.body.shipmentNo || '').trim();
+      const qtyLoaded = toInt(req.body.qtyLoaded);
+      if (!shipmentNo) return fail(res, 422, 'No. surat jalan wajib diisi');
+      if (shipmentNo.length > 50) return fail(res, 422, 'No. surat jalan maks 50 karakter');
+      if (isNaN(qtyLoaded) || qtyLoaded < 1) return fail(res, 422, 'Qty dimuat minimal 1');
+      if (qtyLoaded > task.qtyOrder) return fail(res, 422, `Qty dimuat tidak boleh lebih dari qty order (${task.qtyOrder})`);
+      Object.assign(update, { shipmentNo, qtyLoaded });
+      qty = qtyLoaded;
+    }
+
+    // Outbound: barang keluar gudang saat dimuat → stok berkurang FEFO (expire paling dekat dulu)
+    let fefoNote = null;
+    if (next === 2 && task.direction === 'outbound') {
+      try {
+        const used = await deductStockFEFO(task.productId, update.qtyLoaded);
+        Object.assign(update, { stockApplied: true, stockBatches: JSON.stringify(used) });
+        fefoNote = 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ');
+      } catch (e) { return fail(res, 409, e.message); }
+    }
+
+    if (next === 5) { // Bongkar & pemeriksaan
+      const loaded = task.qtyLoaded ?? task.qtyOrder;
+      const qtyReceived = toInt(req.body.qtyReceived);
+      if (isNaN(qtyReceived) || qtyReceived < 0) return fail(res, 422, 'Qty diterima baik wajib diisi');
+      if (qtyReceived > loaded) return fail(res, 422, `Qty diterima tidak boleh lebih dari qty dimuat (${loaded})`);
+      const qtyDamaged = loaded - qtyReceived;
+      if (qtyDamaged > 0 && !note) return fail(res, 422, 'Ada barang rusak / kurang, isi catatannya');
+      Object.assign(update, { qtyReceived, qtyDamaged });
+      qty = qtyReceived;
+    }
+
+    await task.update(update);
+    await logTracking(task.id, req.user, { event: 'step', step: next, label: stepLabel(next), note: [note, fefoNote].filter(Boolean).join(' · ') || null, qty });
+    if (next === LAST_STEP) await applyStock(task); // inbound: stok gudang bertambah sebesar qty diterima baik
+
+    const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
+    res.json({ success: true, message: `${stepLabel(next)} tersimpan`, data: fresh });
+  } catch (e) { fail(res, 500, e.message); }
+});
+
+router.post('/tasks/:id/issue', async (req, res) => {
+  try {
+    const task = await findMyTask(req.params.id, req.user.id);
+    if (!task) return fail(res, 404, 'Pengiriman tidak ditemukan');
+    if (!ACTIVE_STATUS.includes(task.status)) return fail(res, 400, `Pengiriman sudah ${task.status}`);
+    const note = String(req.body.note || '').trim();
+    if (!note) return fail(res, 422, 'Jelaskan kendalanya');
+    if (note.length > 500) return fail(res, 422, 'Catatan maks 500 karakter');
+
+    await task.update({ status: 'Delayed', notes: note });
+    await logTracking(task.id, req.user, { event: 'issue', step: task.trackingStep, label: 'Issue Reported', note });
+
+    const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
+    res.json({ success: true, message: 'Kendala terkirim ke admin', data: fresh });
+  } catch (e) { fail(res, 500, e.message); }
+});
 
 module.exports = router;

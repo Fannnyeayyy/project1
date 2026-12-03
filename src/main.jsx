@@ -11,6 +11,7 @@ import ActivityLog from "./pages/ActivityLog.jsx";
 import Home from "./pages/Home.jsx";
 import Driver from "./pages/Driver.jsx";
 import ProtectedRole from "./routes/ProtectedRole.jsx";
+import OrderTracking from "./pages/OrderTracking.jsx";
 import ProtectedAuth from "./routes/ProtectedAuth.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
@@ -37,6 +38,7 @@ createRoot(document.getElementById("root")).render(
           {/* Modern Trade & General Trade memakai halaman yang sama dengan Key Account */}
           <Route path="/detail/modern-trade" element={<Detail key="mt" account="mt" />} />
           <Route path="/detail/general-trade" element={<Detail key="gt" account="gt" />} />
+          <Route path="/order-tracking" element={<OrderTracking />} />
         </Route>
 
         {/* Admin only routes */}

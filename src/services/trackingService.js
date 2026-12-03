@@ -22,6 +22,10 @@ export const hapusLocation  = (id) => call(async () => (await api.delete(`/locat
 // ── ADMIN / STAFF ───────────────────────────────────────────────────────────
 export const getDrivers       = () => call(async () => (await api.get("/tracking/drivers")).data);
 export const getTrackingDetail = (id) => call(async () => (await api.get(`/tracking/${id}`)).data);
+export const getShipments     = (params) => call(async () => (await api.get("/tracking", { params })).data);
+export const createShipment   = (d) => call(async () => (await api.post("/tracking", d)).data);
+export const cancelShipment   = (id, note) => call(async () => (await api.post(`/tracking/${id}/cancel`, { note })).data);
+export const getStockInfo     = (productId) => call(async () => (await api.get(`/tracking/stock/${productId}`)).data);
 
 // ── DRIVER ──────────────────────────────────────────────────────────────────
 export const getMyTasks   = (scope = "active") => call(async () => (await api.get("/driver/tasks", { params: { scope } })).data);

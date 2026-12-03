@@ -10,6 +10,11 @@
  *   5 Unloading & Inspection → bongkar, isi qty baik & qty rusak/kurang
  *   6 Completed (Check Out)  → selesai, status Delivered, stok gudang bertambah (qty baik)
  *   Report Issue → status Delayed (driver tetap bisa lanjut ke tahap berikutnya)
+ *
+ * Arah pengiriman:
+ *   inbound  : Pabrik → Gudang Distributor. Stok bertambah saat tahap 6 (qty diterima baik).
+ *   outbound : Gudang Distributor → Customer. Stok berkurang FEFO saat tahap 2 (qty dimuat).
+ *              Dibatalkan setelah dimuat → stok dikembalikan ke batch asalnya.
  */
 const STEPS = [
   { no: 1, key: 'created',   label: 'Order Created' },
@@ -23,6 +28,10 @@ const LAST_STEP = STEPS.length;
 const stepLabel = (no) => STEPS.find((s) => s.no === Number(no))?.label || `Step ${no}`;
 
 const LOCATION_TYPES = ['factory', 'warehouse', 'customer'];
+const DIRECTIONS = {
+  inbound:  { origin: 'factory',   destination: 'warehouse', label: 'Inbound' },
+  outbound: { origin: 'warehouse', destination: 'customer',  label: 'Outbound' },
+};
 const ACTIVE_STATUS = ['On Process', 'Delayed'];
 
 // Tambah kolom tracking ke tabel leadtime_deliveries kalau belum ada (database lama, tanpa seed ulang)
@@ -43,6 +52,7 @@ const ensureTrackingColumns = async (sequelize) => {
     qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },
     qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },
     stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    stockBatches:  { type: DataTypes.TEXT, allowNull: true },
   };
   const added = [];
   for (const [name, def] of Object.entries(NEW_COLS)) {
@@ -51,4 +61,4 @@ const ensureTrackingColumns = async (sequelize) => {
   if (added.length) console.log(`[DB] Kolom tracking ditambahkan ke ${table}: ${added.join(', ')}`);
 };
 
-module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, ACTIVE_STATUS, ensureTrackingColumns };
+module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ensureTrackingColumns };

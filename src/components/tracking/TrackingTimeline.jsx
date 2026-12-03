@@ -1,0 +1,72 @@
+/**
+ * TrackingTimeline.jsx
+ * Komponen Order Tracking yang dipakai halaman Driver & halaman Order Tracking:
+ *   - StepProgress : bulatan 6 tahap (Created → Completed)
+ *   - Timeline     : riwayat kejadian (tahap, lapor kendala, dibatalkan) + waktu & siapa
+ *   - DirectionTag : label Inbound / Outbound
+ */
+import { STEPS, DIRECTION, fmtDateTime } from "../../constants/tracking";
+
+export function StepProgress({ step, cancelled = false }) {
+  const active = cancelled ? "#94a3b8" : "#2563eb";
+  return (
+    <div className="flex items-start">
+      {STEPS.map((s, i) => {
+        const done = s.no <= step;
+        return (
+          <div key={s.no} className="flex-1 flex flex-col items-center relative">
+            {i > 0 && (
+              <div className="absolute top-[9px] right-1/2 w-full h-[3px]" style={{ background: s.no <= step ? active : "#e2e8f0" }} />
+            )}
+            <div className="relative z-10 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold"
+              style={done ? { background: active, color: "white" } : { background: "white", color: "#94a3b8", border: "2px solid #e2e8f0" }}>
+              {s.no}
+            </div>
+            <span className="text-[10px] mt-1 text-center leading-tight"
+              style={{ color: s.no === step ? "#1e293b" : "#94a3b8", fontWeight: s.no === step ? 700 : 500 }}>
+              {s.short}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Timeline({ logs = [] }) {
+  if (!logs.length) return <p className="text-xs" style={{ color: "#94a3b8" }}>No history yet.</p>;
+  return (
+    <ol className="flex flex-col gap-3">
+      {logs.map((l) => {
+        const issue = l.event === "issue";
+        const cancel = l.event === "cancel";
+        const color = issue ? "#ef4444" : cancel ? "#6b7280" : l.event === "admin" ? "#d97706" : "#2563eb";
+        return (
+          <li key={l.id} className="flex gap-3">
+            <div className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ background: color }} />
+            <div className="flex-1 min-w-0">
+              <div className="flex justify-between gap-2">
+                <span className="text-sm font-semibold" style={{ color: issue ? "#ef4444" : "#1e293b" }}>{l.label}</span>
+                <span className="text-xs shrink-0" style={{ color: "#94a3b8" }}>{fmtDateTime(l.createdAt)}</span>
+              </div>
+              <p className="text-xs" style={{ color: "#64748b" }}>
+                {l.username ? `by ${l.username}` : ""}
+                {l.qty != null && ` · ${l.qty} cartons`}
+              </p>
+              {l.note && <p className="text-xs mt-0.5 italic" style={{ color: "#475569" }}>"{l.note}"</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function DirectionTag({ direction }) {
+  const d = DIRECTION[direction] || DIRECTION.inbound;
+  return (
+    <span className="text-[11px] font-bold px-2 py-0.5 rounded-md whitespace-nowrap" style={{ background: d.bg, color: d.color }}>
+      {d.arrow} {d.label}
+    </span>
+  );
+}

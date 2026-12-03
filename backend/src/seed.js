@@ -521,8 +521,63 @@ async function main() {
     }
     trackNo++;
   }
+
+  // Outbound: gudang → customer. Yang sudah dimuat (tahap ≥ 2) benar-benar mengurangi stok FEFO.
+  const { deductStockFEFO } = require('./modules/detail/detail.repository');
+  const customers = locs.filter((l) => l.type === 'customer');
+  // [tahap terakhir, status, driver ke-, hari ETA, customer ke-, catatan kendala]
+  const OUTBOUND = [
+    [1, 'On Process', 1, 1, 0], [2, 'On Process', 0, 0, 1], [3, 'On Process', 2, 0, 2],
+    [4, 'Delayed', 0, 0, 3, 'Antre bongkar, gudang customer penuh'], [6, 'Delivered', 1, -1, 0], [6, 'Delivered', 2, -3, 2],
+  ];
+  let outNo = 1;
+  for (const [step, status, dIdx, etaDays, cIdx, issue] of OUTBOUND) {
+    const cust = customers[cIdx % customers.length];
+    const acc = cust.account;
+    // produk yang stoknya cukup di gudang
+    const stockRows = await StockDistributor.findAll({ where: { account: 'indomaret' } });
+    const perProduct = {};
+    stockRows.forEach((r) => { perProduct[r.productId] = (perProduct[r.productId] || 0) + r.stockQuantity; });
+    const options = carried[acc].filter((p) => (perProduct[p.id] || 0) >= 20);
+    const p = options[(outNo * 3) % options.length];
+    const eta = addDays(today, etaDays);
+    const created = status === 'Delivered'
+      ? (() => { const c = addDays(eta, -1); c.setHours(8, 0, 0, 0); return c; })()
+      : new Date(Date.now() - (STEP_HOURS[step - 1] + 3) * 3600 * 1000);
+    const qtyOrder = Math.min(perProduct[p.id], 6 + (outNo * 5) % 15);
+    const qtyLoaded = step >= 2 ? qtyOrder : null;
+    const qtyReceived = step >= 5 ? qtyLoaded - (outNo % 3 === 0 ? 1 : 0) : null;
+    const driver = drivers[dIdx % drivers.length];
+    const used = step >= 2 ? await deductStockFEFO(p.id, qtyLoaded) : null;
+    const row = await LeadtimeDelivery.create({
+      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc,
+      qtyOrder, tanggalKeluarPabrik: iso(created), eta: iso(eta), status, notes: issue || null,
+      direction: 'outbound', originId: warehouse.id, destinationId: cust.id, driverId: driver.id,
+      trackingStep: step, shipmentNo: step >= 2 ? `DO-${iso(created).replace(/-/g, '')}-${pad(outNo)}` : null,
+      qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
+      stockApplied: !!used, stockBatches: used ? JSON.stringify(used) : null,
+    });
+    trackedRows.push(row);
+    for (let st = 1; st <= step; st++) {
+      const at = new Date(created.getTime() + STEP_HOURS[st - 1] * 3600 * 1000);
+      if (at > new Date()) break;
+      const by = st === 1 ? adminUser : driver;
+      trackLogs.push({
+        leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
+        qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
+        note: st === 2 && used ? 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ')
+          : st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton kurang saat dihitung customer` : null,
+      });
+      if (issue && st === step) {
+        trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 3600 * 1000) });
+      }
+    }
+    outNo++;
+  }
+
   await TrackingLog.bulkCreate(trackLogs.filter((l) => l.createdAt <= new Date()));
-  console.log(`      Order Tracking: ${locs.length} lokasi, ${trackedRows.length} pengiriman ber-driver (${drivers.map((d) => d.username).join(', ')})`);
+  const nOut = trackedRows.filter((r) => r.direction === 'outbound').length;
+  console.log(`      Order Tracking: ${locs.length} lokasi, ${trackedRows.length - nOut} inbound + ${nOut} outbound ber-driver (${drivers.map((d) => d.username).join(', ')})`);
 
   // ---------- Activity Log (contoh riwayat 14 hari terakhir, kalau fitur sudah dipasang) ----------
   if (ActivityLog) {
