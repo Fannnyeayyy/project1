@@ -1,4 +1,4 @@
-  /**
+/**
  * OrderTracking.jsx
  * Semua pengiriman yang punya driver: Inbound (pabrik → gudang) dan Outbound (gudang → customer).
  *   - Admin : buat pengiriman baru, lihat detail, batalkan
@@ -6,6 +6,7 @@
  * Klik satu baris → panel detail dengan tahap, alamat, qty, batch FEFO, dan riwayat.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router";
 import { Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, CheckCircle2, ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -70,7 +71,9 @@ export default function OrderTracking() {
   const [driverId, setDriverId] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [detailId, setDetailId] = useState(null);
+  const location = useLocation();
+  // Dibuka dari Dashboard / tab Leadtime → panel detail pengiriman itu langsung terbuka
+  const [detailId, setDetailId] = useState(location.state?.openId || null);
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState(null);
 

@@ -3,6 +3,7 @@
  * Definisi kolom tabel untuk tiap tab di halaman Key Account (Indomaret/Alfamart).
  * Kunci objek sama dengan `key` tab di Detail.jsx.
  */
+import { Link } from "react-router";
 import StatusChip from "./StatusChip";
 import { fmtRp, fmtDate } from "../../utils/format";
 import { LAST_STEP, stepLabel } from "../../constants/tracking";
@@ -125,6 +126,9 @@ export const DETAIL_COLUMNS = {
             <span className="text-[11px] whitespace-nowrap" style={{ color: "#64748b" }} data-export-skip>
               {r.trackingStep}/{LAST_STEP} · {stepLabel(r.trackingStep)}
               {r.driver?.username && <span style={{ color: "#94a3b8" }}> · {r.driver.username}</span>}
+              {" · "}
+              <Link to="/order-tracking" state={{ openId: r.id }} onClick={(e) => e.stopPropagation()}
+                className="font-semibold hover:underline" style={{ color: "#2563eb" }}>Track →</Link>
             </span>
           )}
         </div>

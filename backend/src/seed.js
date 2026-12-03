@@ -346,7 +346,7 @@ async function main() {
       const keluar = addDays(today, between(-365, 3));
       const eta = addDays(keluar, between(7, 18)); // leadtime 1–3 minggu
       let status;
-      if (eta > today) status = rand() < 0.88 ? 'Delayed' : 'Cancelled'; // belum tiba
+      if (eta > today) { const r = rand(); status = r < 0.7 ? 'On Process' : r < 0.92 ? 'Delayed' : 'Cancelled'; } // belum tiba
       else status = rand() < cfg.onTime ? 'Delivered' : rand() < 0.65 ? 'Delayed' : 'Cancelled';
       const monthly = p.base * cfg.scale * p.affinity;
       const qtyOrder = Math.max(5, Math.round(monthly * (0.35 + rand() * 0.35))); // ±1/3–2/3 kebutuhan sebulan
@@ -638,4 +638,4 @@ main().catch(async (err) => {
   console.error('\n[ERROR] Seed gagal:', err.message);
   await sequelize.close();
   process.exit(1);
-});
+}); 

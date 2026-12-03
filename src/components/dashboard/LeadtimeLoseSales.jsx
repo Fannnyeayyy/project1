@@ -1,6 +1,7 @@
-import { CheckCircle, AlertTriangle, XCircle } from "lucide-react";
+import { CheckCircle, AlertTriangle, XCircle, Truck } from "lucide-react";
 
 const STATUSES = [
+  { status: "On Process", color: "#d97706", bg: "#fef3c7", Icon: Truck },
   { status: "Delivered",  color: "#10b981", bg: "#d1fae5", Icon: CheckCircle },
   { status: "Delayed",    color: "#ef4444", bg: "#fee2e2", Icon: AlertTriangle },
   { status: "Cancelled",  color: "#6b7280", bg: "#f3f4f6", Icon: XCircle },
@@ -10,7 +11,7 @@ function LeadtimeCard({ leadtimes }) {
   return (
     <div className="bg-white rounded-xl px-5 py-4 flex flex-col" style={{ border: "1px solid #e2e8f0" }}>
       <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: "#94a3b8" }}>Leadtime Status</p>
-      <div className="grid grid-cols-3 gap-2 flex-1 items-center">
+      <div className="grid grid-cols-4 gap-2 flex-1 items-center">
         {STATUSES.map(({ status, color, bg, Icon }) => {
           const count = leadtimes.filter(l => l.status === status).length;
           return (

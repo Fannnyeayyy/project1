@@ -1,7 +1,8 @@
 /**
  * Driver.jsx
  * Halaman khusus role driver (dibuat untuk HP). Driver hanya melihat pengiriman yang ditugaskan admin.
- *   - My Tasks : pengiriman aktif. Satu tombol besar untuk maju ke tahap berikutnya:
+ *   - My Tasks : pengiriman aktif dalam bentuk kartu ringkas (HP 1 kolom, laptop 3 kolom).
+ *                Klik kartu → panel detail: alamat, telepon, Maps, timeline, dan satu tombol besar untuk maju:
  *                Loaded & Verified → On the Way → Arrived (Check In) → Unloading & Inspection → Completed (Check Out)
  *   - Report Issue : status jadi Delayed + catatan untuk admin (tetap bisa lanjut tahap berikutnya)
  *   - History  : pengiriman yang sudah selesai / dibatalkan
@@ -10,7 +11,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ChevronDown, ChevronUp,
+  LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight,
   CheckCircle2, X, Navigation, ClipboardList, History as HistoryIcon,
 } from "lucide-react";
 import BrandMark from "../components/BrandMark";
@@ -55,25 +56,67 @@ function Place({ label, loc, highlight }) {
   );
 }
 
-// ── Kartu 1 pengiriman ──────────────────────────────────────────────────────
-function TaskCard({ task, onNext, onIssue, history = false }) {
-  const [open, setOpen] = useState(false);
+// ── Kartu ringkas (grid) — klik untuk membuka detail ───────────────────────
+function TaskCard({ task, onOpen, history = false }) {
+  const late = !history && task.eta < today();
+  const delayed = task.status === "Delayed";
+  return (
+    <button onClick={() => onOpen(task)}
+      className="bg-white rounded-2xl p-4 text-left flex flex-col gap-3 transition-all hover:shadow-md active:scale-[0.99]"
+      style={{ border: `1px solid ${delayed ? "#fca5a5" : "#e2e8f0"}`, boxShadow: delayed ? "inset 4px 0 0 #ef4444" : "none" }}>
+      <div className="flex items-center justify-between gap-2">
+        <DirectionTag direction={task.direction} />
+        <StatusChip value={task.status} />
+      </div>
+
+      {/* 1. Produk + qty */}
+      <div className="min-w-0">
+        <p className="text-sm font-bold leading-snug line-clamp-2" style={{ color: "#1e293b" }}>{task.product?.name}</p>
+        <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
+          <Package size={12} /> {task.qtyLoaded ?? task.qtyOrder} cartons
+        </p>
+      </div>
+
+      {/* 2. Rute */}
+      <div className="flex items-center gap-1.5 text-xs min-w-0" style={{ color: "#475569" }}>
+        <MapPin size={13} className="shrink-0" style={{ color: "#94a3b8" }} />
+        <span className="truncate">{task.origin?.name || "—"}</span>
+        <ArrowRight size={12} className="shrink-0" style={{ color: "#94a3b8" }} />
+        <span className="truncate font-semibold">{task.destination?.name || "—"}</span>
+      </div>
+
+      {/* 3. Progres + ETA */}
+      <div className="mt-auto">
+        <div className="flex gap-0.5 mb-1.5">
+          {Array.from({ length: LAST_STEP }, (_, i) => (
+            <div key={i} className="h-1.5 flex-1 rounded-full"
+              style={{ background: i < task.trackingStep ? (delayed ? "#ef4444" : task.status === "Cancelled" ? "#94a3b8" : task.status === "Delivered" ? "#10b981" : "#2563eb") : "#e2e8f0" }} />
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-semibold" style={{ color: "#475569" }}>{stepLabel(task.trackingStep)}</span>
+          <span className="font-semibold" style={{ color: late ? "#ef4444" : "#94a3b8" }}>ETA {fmtDay(task.eta)}{late ? " · late" : ""}</span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+// ── Detail 1 pengiriman (panel) ─────────────────────────────────────────────
+function TaskDetail({ task, onClose, onNext, onIssue, history = false }) {
   const next = task.trackingStep + 1;
   const late = !history && task.eta < today();
   const lastIssue = [...(task.logs || [])].reverse().find((l) => l.event === "issue");
-  // Tahap 4 ke atas → tujuan yang penting, sebelum itu → asal (tempat muat)
+  // Tahap 3 ke atas → tujuan yang penting, sebelum itu → asal (tempat muat)
   const atDestination = task.trackingStep >= 3;
 
   return (
-    <div className="bg-white rounded-2xl overflow-hidden" style={{ border: `1px solid ${task.status === "Delayed" ? "#fecaca" : "#e2e8f0"}` }}>
-      <div className="p-4 flex flex-col gap-4">
-        {/* Judul */}
+    <Sheet title={task.shipmentNo || `Order #${task.id}`} onClose={onClose} wide>
+      <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold flex items-center gap-2" style={{ color: "#94a3b8" }}>
-              <DirectionTag direction={task.direction} /> <span className="whitespace-nowrap truncate">{task.shipmentNo || `Order #${task.id}`}</span>
-            </p>
-            <p className="text-base font-bold leading-snug" style={{ color: "#1e293b" }}>{task.product?.name}</p>
+            <DirectionTag direction={task.direction} />
+            <p className="text-base font-bold leading-snug mt-1" style={{ color: "#1e293b" }}>{task.product?.name}</p>
             <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
               <Package size={12} /> {task.qtyLoaded ?? task.qtyOrder} cartons
               {task.qtyLoaded != null && task.qtyLoaded !== task.qtyOrder && <span>(ordered {task.qtyOrder})</span>}
@@ -88,7 +131,7 @@ function TaskCard({ task, onNext, onIssue, history = false }) {
           </div>
         </div>
 
-        <StepProgress step={task.trackingStep} />
+        <StepProgress step={task.trackingStep} cancelled={task.status === "Cancelled"} />
 
         {task.status === "Delayed" && lastIssue && (
           <div className="flex gap-2 p-3 rounded-xl text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
@@ -97,8 +140,25 @@ function TaskCard({ task, onNext, onIssue, history = false }) {
           </div>
         )}
 
+        {/* Aksi — paling atas supaya cepat dijangkau */}
+        {!history && next <= LAST_STEP && (
+          <div className="flex flex-col gap-2">
+            <button onClick={() => onNext(task)}
+              className="w-full py-3.5 rounded-xl text-base font-bold text-white flex items-center justify-center gap-2 active:scale-[0.99]"
+              style={{ background: next === LAST_STEP ? "#16a34a" : "#2563eb" }}>
+              {next === LAST_STEP ? <CheckCircle2 size={18} /> : <Truck size={18} />}
+              {NEXT_ACTION[next]}
+            </button>
+            <button onClick={() => onIssue(task)}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+              style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
+              <AlertTriangle size={15} /> Report Issue
+            </button>
+          </div>
+        )}
+
         {/* Rute */}
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 p-3 rounded-xl" style={{ border: "1px solid #f1f5f9" }}>
           <Place label="Pick up from" loc={task.origin} highlight={!history && !atDestination} />
           <Place label="Deliver to" loc={task.destination} highlight={!history && atDestination} />
         </div>
@@ -117,39 +177,20 @@ function TaskCard({ task, onNext, onIssue, history = false }) {
           </div>
         )}
 
-        {/* Aksi */}
-        {!history && next <= LAST_STEP && (
-          <div className="flex flex-col gap-2">
-            <button onClick={() => onNext(task)}
-              className="w-full py-3.5 rounded-xl text-base font-bold text-white flex items-center justify-center gap-2 active:scale-[0.99]"
-              style={{ background: next === LAST_STEP ? "#16a34a" : "#2563eb" }}>
-              {next === LAST_STEP ? <CheckCircle2 size={18} /> : <Truck size={18} />}
-              {NEXT_ACTION[next]}
-            </button>
-            <button onClick={() => onIssue(task)}
-              className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
-              style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
-              <AlertTriangle size={15} /> Report Issue
-            </button>
-          </div>
-        )}
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: "#64748b" }}>Timeline</p>
+          <Timeline logs={task.logs} />
+        </div>
       </div>
-
-      <button onClick={() => setOpen((o) => !o)} className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold"
-        style={{ background: "#f8fafc", color: "#64748b", borderTop: "1px solid #f1f5f9" }}>
-        Timeline ({task.logs?.length || 0})
-        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </button>
-      {open && <div className="p-4" style={{ borderTop: "1px solid #f1f5f9" }}><Timeline logs={task.logs} /></div>}
-    </div>
+    </Sheet>
   );
 }
 
 // ── Lembar bawah (form tahap / lapor kendala) ──────────────────────────────
-function Sheet({ title, onClose, children }) {
+function Sheet({ title, onClose, children, wide = false }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" style={{ background: "rgba(15,23,42,0.5)" }} onClick={onClose}>
-      <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className={`bg-white w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 sticky top-0 bg-white" style={{ borderBottom: "1px solid #f1f5f9" }}>
           <span className="text-base font-bold" style={{ color: "#1e293b" }}>{title}</span>
           <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={20} /></button>
@@ -315,6 +356,7 @@ export default function Driver() {
   const [loading, setLoading] = useState(true);
   const [stepTask, setStepTask] = useState(null);
   const [issueTask, setIssueTask] = useState(null);
+  const [openId, setOpenId] = useState(null); // detail pengiriman yang sedang dibuka
   const [toast, setToast] = useState(null);
 
   const load = async () => {
@@ -336,6 +378,9 @@ export default function Driver() {
 
   const logout = () => { clearSession(); navigate("/login"); };
   const list = tab === "active" ? tasks : history;
+  // Ambil dari data terbaru, jadi setelah update tahap isi panel ikut berubah (selesai → pindah ke History)
+  const openTask = tasks.find((t) => t.id === openId) || history.find((t) => t.id === openId);
+  const openIsHistory = !!openTask && !tasks.some((t) => t.id === openId);
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: "#f1f5f9" }}>
@@ -353,7 +398,7 @@ export default function Driver() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-xl mx-auto p-4 flex flex-col gap-4">
+      <main className="flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold" style={{ color: "#1e293b" }}>Hi, {user.name || user.username || "Driver"}</h1>
@@ -366,7 +411,7 @@ export default function Driver() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white" style={{ border: "1px solid #e2e8f0" }}>
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white w-full sm:max-w-sm" style={{ border: "1px solid #e2e8f0" }}>
           {[
             { key: "active", label: "My Tasks", icon: ClipboardList, n: tasks.length },
             { key: "history", label: "History", icon: HistoryIcon, n: history.length },
@@ -391,10 +436,17 @@ export default function Driver() {
           </div>
         )}
 
-        {list.map((t) => (
-          <TaskCard key={t.id} task={t} history={tab === "history"} onNext={setStepTask} onIssue={setIssueTask} />
-        ))}
+        {/* HP 1 kolom · tablet 2 kolom · laptop 3 kolom */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {list.map((t) => (
+            <TaskCard key={t.id} task={t} history={tab === "history"} onOpen={(x) => setOpenId(x.id)} />
+          ))}
+        </div>
       </main>
+
+      {openTask && (
+        <TaskDetail task={openTask} history={openIsHistory} onClose={() => setOpenId(null)} onNext={setStepTask} onIssue={setIssueTask} />
+      )}
 
       {stepTask && <StepForm task={stepTask} onCancel={() => setStepTask(null)} onDone={done} />}
       {issueTask && <IssueForm task={issueTask} onCancel={() => setIssueTask(null)} onDone={done} />}
