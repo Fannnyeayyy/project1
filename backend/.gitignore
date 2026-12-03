@@ -3,6 +3,9 @@
 
    # Environment (berisi JWT_SECRET, jangan di-upload)
    .env
+   backend/database.sqlite
+   backend/backup/
+      backend/uploads/
 
    # Logs
    *.log
