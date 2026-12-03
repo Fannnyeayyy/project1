@@ -390,15 +390,48 @@ async function main() {
   const LOCATIONS = [
     { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101' },
     { name: 'Gudang PT Tiga Mutiara Prima', type: 'warehouse', address: 'Jl. Solo–Yogya Km 3 No. 45, Ngawonggo, Ceper', city: 'Klaten', pic: 'Kepala Gudang', phone: '0272-555-0145' },
-    { name: 'DC Indomaret Klaten', type: 'customer', account: 'indomaret', address: 'Jl. Pemuda Selatan No. 88', city: 'Klaten', pic: 'Receiving DC', phone: '0272-555-0188' },
-    { name: 'DC Alfamart Yogyakarta', type: 'customer', account: 'alfamart', address: 'Jl. Ring Road Utara No. 21, Depok', city: 'Sleman', pic: 'Receiving DC', phone: '0274-555-0121' },
-    { name: 'Swalayan Mitra Sejahtera', type: 'customer', account: 'mt', address: 'Jl. Kaliurang Km 5 No. 9', city: 'Sleman', pic: 'Bu Rina', phone: '0812-5550-0909' },
-    { name: 'Toko Berkah Jaya', type: 'customer', account: 'gt', address: 'Jl. Veteran No. 17, Pasar Gede', city: 'Surakarta', pic: 'Pak Slamet', phone: '0813-5550-1717' },
   ];
+  // Customer per channel — Key Account kirim ke DC (pusat distribusi), MT & GT langsung ke toko.
+  // Nama toko MT & GT diambil dari data coverage (Data_Channel.xlsx), alamatnya contoh.
+  const CUSTOMERS = {
+    indomaret: [
+      ['DC Indomaret Klaten', 'Jl. Pemuda Selatan No. 88', 'Klaten', 'Receiving DC'],
+      ['DC Indomaret Yogyakarta', 'Jl. Ring Road Barat No. 14, Gamping', 'Sleman', 'Receiving DC'],
+    ],
+    alfamart: [
+      ['DC Alfamart Yogyakarta', 'Jl. Ring Road Utara No. 21, Depok', 'Sleman', 'Receiving DC'],
+      ['DC Alfamart Solo', 'Jl. Adi Sucipto No. 40, Colomadu', 'Karanganyar', 'Receiving DC'],
+    ],
+    mt: [
+      ['Swalayan Mitra Sejahtera', 'Jl. Kaliurang Km 5 No. 9', 'Sleman', 'Bu Rina'],
+    ],
+    gt: [
+      ['Toko Berkah Jaya', 'Jl. Veteran No. 17, Pasar Gede', 'Surakarta', 'Pak Slamet'],
+    ],
+  };
+  const MT_ADDR = { 'Mirota Godean': ['Jl. Godean Km 4', 'Sleman'], 'Mirota Malioboro': ['Jl. Malioboro No. 12', 'Yogyakarta'], 'Mirota Kasihan': ['Jl. Bantul Km 5, Kasihan', 'Bantul'], 'Luwes 1': ['Jl. Slamet Riyadi No. 120', 'Surakarta'], 'Luwes 2': ['Jl. Ahmad Yani No. 55, Kartasura', 'Sukoharjo'] };
+  const GT_CITY = (name) => {
+    const known = ['Maumere', 'Cancar', 'Aimere', 'Karot', 'Ruteng', 'Waingapu', 'Lembor'];
+    return known.find((c) => name.includes(c)) || pick(['Klaten', 'Boyolali', 'Wonosari', 'Wates', 'Sukoharjo']);
+  };
+  for (const name of Object.keys(COVERAGE_MT.stores)) {
+    const [address, city] = MT_ADDR[name] || [`Jl. Raya No. ${between(1, 200)}`, 'Yogyakarta'];
+    CUSTOMERS.mt.push([name, address, city, 'Kepala Toko']);
+  }
+  for (const name of Object.keys(COVERAGE_GT.stores)) {
+    CUSTOMERS.gt.push([name, `Jl. Pasar No. ${between(1, 90)}`, GT_CITY(name), 'Pemilik Toko']);
+  }
+  let phoneNo = 100;
+  for (const [account, list] of Object.entries(CUSTOMERS)) {
+    for (const [name, address, city, pic] of list) {
+      LOCATIONS.push({ name, type: 'customer', account, address, city, pic, phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
+    }
+  }
   const locs = await Location.bulkCreate(LOCATIONS);
   const factory = locs.find((l) => l.type === 'factory');
   const warehouse = locs.find((l) => l.type === 'warehouse');
-  const customerOf = Object.fromEntries(locs.filter((l) => l.type === 'customer').map((l) => [l.account, l]));
+  const customersOf = (acc) => locs.filter((l) => l.type === 'customer' && l.account === acc);
+  const pickCustomer = (acc) => pick(customersOf(acc));
   const drivers = await User.findAll({ where: { role: 'driver' }, order: [['id', 'ASC']] });
   const adminUser = await User.findOne({ where: { username: 'admin' } });
   let driverTurn = 0;
@@ -571,12 +604,12 @@ async function main() {
               id, brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc, direction: 'outbound',
               qtyOrder: got, tanggalKeluarPabrik: iso(day), eta: iso(addDays(day, 1)), status: 'On Process', notes: null,
               stockApplied: true, stockBatches: JSON.stringify(used), shipmentNo: no, qtyLoaded: got,
-              _outbound: true, _created: created, _loaded: loadedAt, _acc: acc,
+              _outbound: true, _created: created, _loaded: loadedAt, _acc: acc, _cust: pickCustomer(acc),
             };
             ltRows.push(row);
             for (const u of used) {
               moves.push({ productId: p.id, at: loadedAt, type: 'out', qty: u.qty, source: 'outbound', expiredDate: u.expiredDate,
-                reference: no, leadtimeId: id, note: `Outbound to ${customerOf[acc].name}`, username: '(driver)', _row: row });
+                reference: no, leadtimeId: id, note: `Outbound to ${row._cust.name}`, username: '(driver)', _row: row });
             }
             continue;
           }
@@ -653,7 +686,7 @@ async function main() {
     }
     if (row._outbound) {
       const driver = nextDriver();
-      const cust = customerOf[row._acc];
+      const cust = row._cust;
       const t = [row._created, row._loaded, new Date(row._loaded.getTime() + 1 * H), new Date(row._loaded.getTime() + 4 * H), new Date(row._loaded.getTime() + 4.5 * H), new Date(row._loaded.getTime() + 5 * H)];
       let step = 2;
       for (let st = 3; st <= 6; st++) if (t[st - 1] <= NOW) step = st;
@@ -700,7 +733,7 @@ async function main() {
     ltRows.push({
       id, brandId: s.p.brandId, subBrandId: s.p.subBrandId, productId: s.p.id, account: acc, direction: 'outbound',
       qtyOrder: qty, tanggalKeluarPabrik: iso(today), eta: iso(addDays(today, 1)), status: 'On Process', notes: null, stockApplied: false,
-      originId: warehouse.id, destinationId: customerOf[acc].id, driverId: driver.id, trackingStep: 1,
+      originId: warehouse.id, destinationId: pickCustomer(acc).id, driverId: driver.id, trackingStep: 1,
     });
     trackLogs.push({ leadtimeId: id, event: 'step', step: 1, label: stepLabel(1), userId: adminUser.id, username: adminUser.username, createdAt: created, qty });
   }

@@ -4,13 +4,14 @@
  * Dipakai sebagai asal & tujuan pengiriman di Order Tracking. Semua aksi (tambah/edit/hapus) ada di sini.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Edit, Trash2, Search, MapPin, Phone } from "lucide-react";
+import { Plus, Edit, Trash2, Search, MapPin, Phone, ChevronLeft, ChevronRight } from "lucide-react";
 import FormLocation from "../../models/FormLocation";
 import DeleteConfirmation from "../DeleteConfirmation";
 import { getLocations, tambahLocation, editLocation, hapusLocation } from "../../services/trackingService";
 import { LOCATION_TYPES, LOCATION_TYPE } from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
 
+const PER_PAGE = 8;
 const th = "px-6 py-3 text-left text-[11px] font-bold uppercase tracking-widest";
 
 export default function LocationSection({ onToast = () => {} }) {
@@ -20,6 +21,7 @@ export default function LocationSection({ onToast = () => {} }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editData, setEditData] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
+  const [page, setPage] = useState(1);
 
   const load = async () => {
     const res = await getLocations();
@@ -32,8 +34,12 @@ export default function LocationSection({ onToast = () => {} }) {
     const order = LOCATION_TYPES.map((t) => t.key); // Factory → Warehouse → Customer
     return [...rows].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name)).filter((r) =>
       (!typeFilter || r.type === typeFilter) &&
-      [r.name, r.address, r.city, r.pic].some((v) => (v || "").toLowerCase().includes(q)));
+      [r.name, r.address, r.city, r.pic, ACCOUNT_LABEL[r.account]].some((v) => (v || "").toLowerCase().includes(q)));
   }, [rows, search, typeFilter]);
+
+  const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+  const current = Math.min(page, pages);
+  const pageRows = shown.slice((current - 1) * PER_PAGE, current * PER_PAGE);
 
   const submit = async (form, id) => {
     const res = id ? await editLocation(id, form) : await tambahLocation(form);
@@ -65,19 +71,19 @@ export default function LocationSection({ onToast = () => {} }) {
       <div className="px-6 py-3 flex flex-wrap items-center gap-3" style={{ borderBottom: "1px solid #f1f5f9", background: "#f8fafc" }}>
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "#94a3b8" }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, address, city..."
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search name, city, channel..."
             className="w-full pl-9 pr-4 py-2 text-sm rounded-lg outline-none" style={{ border: "1px solid #e2e8f0", background: "white", color: "#1e293b" }} />
         </div>
         <div className="flex gap-1.5">
           {[{ key: "", label: "All" }, ...LOCATION_TYPES].map((t) => (
-            <button key={t.key} onClick={() => setTypeFilter(t.key)} className="text-xs font-semibold px-3 py-1.5 rounded-full"
+            <button key={t.key} onClick={() => { setTypeFilter(t.key); setPage(1); }} className="text-xs font-semibold px-3 py-1.5 rounded-full"
               style={typeFilter === t.key ? { background: "#2563eb", color: "white" } : { background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>
-              {t.label}
+              {t.label}{t.key && <span className="opacity-70"> ({rows.filter((r) => r.type === t.key).length})</span>}
             </button>
           ))}
         </div>
         <span className="text-xs ml-auto" style={{ color: "#94a3b8" }}>
-          <strong style={{ color: "#2563eb" }}>{shown.length}</strong> of <strong style={{ color: "#2563eb" }}>{rows.length}</strong> shown
+          <strong style={{ color: "#2563eb" }}>{shown.length}</strong> of <strong style={{ color: "#2563eb" }}>{rows.length}</strong> locations
         </span>
       </div>
 
@@ -96,7 +102,7 @@ export default function LocationSection({ onToast = () => {} }) {
             {shown.length === 0 && (
               <tr><td colSpan={5} className="px-6 py-10 text-center text-sm" style={{ color: "#94a3b8" }}>No locations yet</td></tr>
             )}
-            {shown.map((r) => {
+            {pageRows.map((r) => {
               const t = LOCATION_TYPE[r.type] || { label: r.type, color: "#64748b", bg: "#f1f5f9" };
               return (
                 <tr key={r.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -124,6 +130,21 @@ export default function LocationSection({ onToast = () => {} }) {
             })}
           </tbody>
         </table>
+      </div>
+
+      {/* Pagination */}
+      <div className="flex items-center justify-between px-6 py-3" style={{ borderTop: "1px solid #f1f5f9" }}>
+        <span className="text-xs" style={{ color: "#94a3b8" }}>
+          {shown.length ? `Showing ${(current - 1) * PER_PAGE + 1}–${Math.min(current * PER_PAGE, shown.length)} of ${shown.length}` : "No data"}
+        </span>
+        <div className="flex items-center gap-1">
+          <button disabled={current <= 1} onClick={() => setPage(current - 1)} className="p-1.5 rounded-lg disabled:opacity-30" style={{ border: "1px solid #e2e8f0", color: "#475569" }}><ChevronLeft size={14} /></button>
+          {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+            <button key={n} onClick={() => setPage(n)} className="min-w-[30px] text-xs font-semibold px-2 py-1.5 rounded-lg"
+              style={n === current ? { background: "#2563eb", color: "white" } : { border: "1px solid #e2e8f0", color: "#475569" }}>{n}</button>
+          ))}
+          <button disabled={current >= pages} onClick={() => setPage(current + 1)} className="p-1.5 rounded-lg disabled:opacity-30" style={{ border: "1px solid #e2e8f0", color: "#475569" }}><ChevronRight size={14} /></button>
+        </div>
       </div>
 
       <FormLocation isOpen={formOpen} onClose={() => { setFormOpen(false); setEditData(null); }} onSubmit={submit} editData={editData} />

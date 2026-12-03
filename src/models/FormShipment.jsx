@@ -2,14 +2,15 @@
  * FormShipment.jsx
  * Buat pengiriman baru di Order Tracking (khusus admin).
  *   Inbound  : Factory → Warehouse, pilih channel. Stok bertambah saat driver Check Out.
- *   Outbound : Warehouse → Customer, channel mengikuti customer. Qty dibatasi stok bebas di gudang,
+ *   Outbound : Warehouse → Customer. Pilih channel dulu, lalu cari customer-nya (MT & GT bisa puluhan toko).
+ *              Qty dibatasi stok bebas di gudang,
  *              stok dikurangi FEFO saat driver memuat barang.
  */
 import { useEffect, useState } from "react";
 import { X, AlertCircle, Package } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { DIRECTIONS, DIRECTION, fullAddress } from "../constants/tracking";
-import { CHANNELS, ACCOUNT_LABEL } from "../constants/accounts";
+import { CHANNELS } from "../constants/accounts";
 import { getLocations, getDrivers, getStockInfo } from "../services/trackingService";
 import { ambilSemuaProducts } from "../services/productService";
 
@@ -49,7 +50,8 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
   // Gudang cuma satu? langsung terpilih
   const dir = DIRECTION[form.direction];
   const origins = locations.filter((l) => l.type === dir.origin);
-  const destinations = locations.filter((l) => l.type === dir.destination);
+  // Outbound: customer difilter sesuai channel yang dipilih (MT & GT bisa puluhan toko)
+  const destinations = locations.filter((l) => l.type === dir.destination && (form.direction !== "outbound" || l.account === form.account));
   useEffect(() => {
     setForm((f) => ({
       ...f,
@@ -68,6 +70,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     setForm((f) => {
       const next = { ...f, [name]: value };
       if (name === "direction") { next.originId = ""; next.destinationId = ""; next.account = ""; }
+      if (name === "account" && f.direction === "outbound") next.destinationId = ""; // ganti channel → pilih customer ulang
       return next;
     });
     setErrors((e) => ({ ...e, [name]: undefined }));
@@ -85,7 +88,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     else if (overStock) e.qtyOrder = `Only ${stock.free} cartons free in the warehouse`;
     if (!form.originId) e.originId = "Choose the origin";
     if (!form.destinationId) e.destinationId = "Choose the destination";
-    if (form.direction === "inbound" && !form.account) e.account = "Choose the channel";
+    if (!form.account) e.account = "Choose the channel";
     if (!form.driverId) e.driverId = "Choose a driver";
     if (!form.eta) e.eta = "ETA is required";
     else if (form.eta < isoDay(new Date())) e.eta = "ETA can't be in the past";
@@ -157,7 +160,30 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
             <Err msg={errors.qtyOrder} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* Channel dulu → daftar customer menyesuaikan */}
+          <div>
+            <label style={ls}>Channel <Req /></label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {CHANNELS.map((c) => (
+                <button type="button" key={c.key} onClick={() => set("account", c.key)}
+                  className="text-xs font-semibold px-2 py-2 rounded-lg"
+                  style={form.account === c.key
+                    ? { background: "#2563eb", color: "white", border: "1px solid #2563eb" }
+                    : { background: "white", color: "#475569", border: `1px solid ${errors.account ? "#ef4444" : "#e2e8f0"}` }}>
+                  {c.label}
+                  {form.direction === "outbound" && (
+                    <span className="block text-[10px] font-medium opacity-75">
+                      {locations.filter((l) => l.type === "customer" && l.account === c.key).length} customers
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <Err msg={errors.account} />
+          </div>
+
+          {/* Outbound: kolom customer dibuat lebar penuh supaya nama toko + kota terbaca */}
+          <div className={`grid gap-3 ${form.direction === "outbound" ? "grid-cols-1" : "grid-cols-2"}`}>
             <div>
               <label style={ls}>From ({dir.origin === "factory" ? "Factory" : "Warehouse"}) <Req /></label>
               <select value={form.originId} onChange={(e) => set("originId", e.target.value)} style={{ ...ic(errors.originId), appearance: "none" }}>
@@ -168,45 +194,38 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
             </div>
             <div>
               <label style={ls}>To ({dir.destination === "warehouse" ? "Warehouse" : "Customer"}) <Req /></label>
-              <select value={form.destinationId} onChange={(e) => set("destinationId", e.target.value)} style={{ ...ic(errors.destinationId), appearance: "none" }}>
-                <option value="">Choose</option>
-                {destinations.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}{l.account ? ` (${ACCOUNT_LABEL[l.account]})` : ""}</option>
-                ))}
-              </select>
+              {form.direction === "outbound" ? (
+                <SearchableDropdown
+                  options={destinations.map((l) => ({ value: l.id, label: `${l.name} · ${l.city || "—"}` }))}
+                  value={form.destinationId}
+                  onChange={(v) => set("destinationId", v)}
+                  placeholder={form.account ? `Search ${destinations.length} customers` : "Choose channel first"}
+                  disabled={!form.account}
+                  hasError={!!errors.destinationId}
+                />
+              ) : (
+                <select value={form.destinationId} onChange={(e) => set("destinationId", e.target.value)} style={{ ...ic(errors.destinationId), appearance: "none" }}>
+                  <option value="">Choose</option>
+                  {destinations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              )}
               <Err msg={errors.destinationId} />
             </div>
           </div>
           {(origin || destination) && (
             <div className="rounded-lg p-3 text-xs flex flex-col gap-1" style={{ background: "#f8fafc", color: "#64748b" }}>
               {origin && <span><strong style={{ color: "#475569" }}>From:</strong> {fullAddress(origin)}</span>}
-              {destination && <span><strong style={{ color: "#475569" }}>To:</strong> {fullAddress(destination)}</span>}
+              {destination && <span><strong style={{ color: "#475569" }}>To:</strong> {fullAddress(destination)}{destination.pic ? ` · ${destination.pic}` : ""}{destination.phone ? ` · ${destination.phone}` : ""}</span>}
             </div>
           )}
-          {(origins.length === 0 || destinations.length === 0) && locations.length > 0 && (
-            <span className="text-xs" style={{ color: "#d97706" }}>Add the missing location type first in Master Table → Locations.</span>
+          {locations.length > 0 && (origins.length === 0 || (form.direction !== "outbound" && destinations.length === 0) || (form.direction === "outbound" && form.account && destinations.length === 0)) && (
+            <span className="text-xs" style={{ color: "#d97706" }}>No matching location yet — add it in Master Table → Locations.</span>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label style={ls}>Channel {form.direction === "inbound" && <Req />}</label>
-              {form.direction === "inbound" ? (
-                <select value={form.account} onChange={(e) => set("account", e.target.value)} style={{ ...ic(errors.account), appearance: "none" }}>
-                  <option value="">Choose channel</option>
-                  {CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-                </select>
-              ) : (
-                <div style={{ ...ic(false), background: "#f1f5f9", color: "#64748b" }}>
-                  {destination?.account ? ACCOUNT_LABEL[destination.account] : "From customer"}
-                </div>
-              )}
-              <Err msg={errors.account} />
-            </div>
-            <div>
-              <label style={ls}>ETA <Req /></label>
-              <input type="date" min={isoDay(new Date())} value={form.eta} onChange={(e) => set("eta", e.target.value)} style={ic(errors.eta)} />
-              <Err msg={errors.eta} />
-            </div>
+          <div>
+            <label style={ls}>ETA <Req /></label>
+            <input type="date" min={isoDay(new Date())} value={form.eta} onChange={(e) => set("eta", e.target.value)} style={ic(errors.eta)} />
+            <Err msg={errors.eta} />
           </div>
 
           <div>
