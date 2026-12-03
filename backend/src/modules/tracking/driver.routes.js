@@ -3,6 +3,7 @@
  *   GET  /api/driver/tasks?scope=active|history
  *   POST /api/driver/tasks/:id/step   { step, shipmentNo, qtyLoaded, qtyReceived, note }
  *   POST /api/driver/tasks/:id/issue  { note }   → Lapor Kendala (status Delayed)
+ * Outbound: stok gudang dikurangi FEFO saat tahap 2 (Loaded & Verified).
  */
 const express = require('express');
 const router = express.Router();
@@ -10,7 +11,7 @@ const { Op } = require('sequelize');
 const { LeadtimeDelivery } = require('../../models/detail.model');
 const { Brand, Product } = require('../../models/master-table.model');
 const { TrackingLog } = require('../../models/tracking.model');
-const { includeTracking, applyStock, logTracking } = require('../detail/detail.repository');
+const { includeTracking, applyStock, logTracking, deductStockFEFO } = require('../detail/detail.repository');
 const { LAST_STEP, stepLabel, ACTIVE_STATUS } = require('../../utils/tracking.util');
 
 const fail = (res, code, message) => res.status(code).json({ success: false, message });
@@ -72,6 +73,16 @@ router.post('/tasks/:id/step', async (req, res) => {
       qty = qtyLoaded;
     }
 
+    // Outbound: barang keluar gudang saat dimuat → stok berkurang FEFO (expire paling dekat dulu)
+    let fefoNote = null;
+    if (next === 2 && task.direction === 'outbound') {
+      try {
+        const used = await deductStockFEFO(task.productId, update.qtyLoaded);
+        Object.assign(update, { stockApplied: true, stockBatches: JSON.stringify(used) });
+        fefoNote = 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ');
+      } catch (e) { return fail(res, 409, e.message); }
+    }
+
     if (next === 5) { // Bongkar & pemeriksaan
       const loaded = task.qtyLoaded ?? task.qtyOrder;
       const qtyReceived = toInt(req.body.qtyReceived);
@@ -84,8 +95,8 @@ router.post('/tasks/:id/step', async (req, res) => {
     }
 
     await task.update(update);
-    await logTracking(task.id, req.user, { event: 'step', step: next, label: stepLabel(next), note, qty });
-    if (next === LAST_STEP) await applyStock(task); // stok gudang bertambah sebesar qty diterima baik
+    await logTracking(task.id, req.user, { event: 'step', step: next, label: stepLabel(next), note: [note, fefoNote].filter(Boolean).join(' · ') || null, qty });
+    if (next === LAST_STEP) await applyStock(task); // inbound: stok gudang bertambah sebesar qty diterima baik
 
     const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
     res.json({ success: true, message: `${stepLabel(next)} tersimpan`, data: fresh });
