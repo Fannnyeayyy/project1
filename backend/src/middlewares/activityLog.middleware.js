@@ -10,6 +10,8 @@ const { Brand, SubBrand, Product } = require('../models/master-table.model');
 const {
   LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast,
 } = require('../models/detail.model');
+const { Location } = require('../models/tracking.model');
+const { stepLabel } = require('../utils/tracking.util');
 
 const ACTIONS = { POST: 'Tambah', PUT: 'Edit', DELETE: 'Hapus' };
 const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
@@ -34,17 +36,21 @@ const MODULES = [
   { pattern: /^\/api\/detail\/service-level(?:\/(\d+))?$/,     name: 'Service Level',         model: ServiceLevelPerformance, label: detailLabel },
   { pattern: /^\/api\/detail\/stock-distributor(?:\/(\d+))?$/, name: 'Stock Distributor',     model: StockDistributor,        label: detailLabel },
   { pattern: /^\/api\/detail\/forecast(?:\/(\d+))?$/,          name: 'Forecast',              model: Forecast,                label: detailLabel },
+  { pattern: /^\/api\/location(?:\/(\d+))?$/, name: 'Location', model: Location, label: async (d) => d.name },
+  // Driver update tahap / lapor kendala → dicatat sebagai Edit di modul Order Tracking
+  { pattern: /^\/api\/driver\/tasks\/(\d+)\/(?:step|issue)$/, name: 'Order Tracking', model: LeadtimeDelivery, action: 'Edit',
+    label: async (d, req) => `${await detailLabel(d)} — ${req.path.endsWith('/issue') ? 'Issue Reported' : stepLabel((d.trackingStep || 0) + 1)}` },
   { pattern: /^\/api\/auth\/register$/, name: 'User', label: async (d) => `${d.username} (${d.role || 'user'})` },
   { pattern: /^\/api\/auth\/(\d+)$/,    name: 'User', model: User, label: async (d) => d.username },
 ];
 
 const activityLogger = async (req, res, next) => {
-  const action = ACTIONS[req.method];
-  if (!action) return next();
+  if (!ACTIONS[req.method]) return next();
 
   const path = req.originalUrl.split('?')[0];
   const mod = MODULES.find((m) => m.pattern.test(path));
   if (!mod) return next();
+  const action = mod.action || ACTIONS[req.method];
 
   // Untuk edit/hapus: simpan data lama dulu (setelah dihapus datanya sudah tidak bisa dibaca)
   const id = path.match(mod.pattern)[1];
@@ -57,10 +63,10 @@ const activityLogger = async (req, res, next) => {
     if (res.statusCode >= 400 || !req.user) return; // hanya aksi yang berhasil & oleh user login
     try {
       const data = req.method === 'DELETE' ? before || {} : { ...(before || {}), ...req.body };
-      let description = (await mod.label(data)) || (id ? `ID ${id}` : null);
+      let description = (await mod.label(data, { path })) || (id ? `ID ${id}` : null);
       // Edit: tampilkan perubahan nama, misalnya "Labello → Labello Lip"
       if (req.method === 'PUT' && before) {
-        const oldLabel = await mod.label(before);
+        const oldLabel = await mod.label(before, { path });
         if (oldLabel && description && oldLabel !== description) description = `${oldLabel} → ${description}`;
       }
       await ActivityLog.create({

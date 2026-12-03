@@ -11,8 +11,8 @@ const err = (e)              => ({ success: false, message: e?.message || 'Terja
 
 // ── LEADTIME DELIVERY 
 exports.getLeadtime    = async (f) => { try { return ok(await repo.findAllLeadtime(f)); } catch(e) { return err(e); } };
-exports.addLeadtime    = async (b) => { try { return ok(await repo.createLeadtime(b), 'Leadtime berhasil ditambahkan'); } catch(e) { return err(e); } };
-exports.editLeadtime   = async (id, b) => { try { const d = await repo.updateLeadtime(id, b); return d ? ok(d, 'Leadtime berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
+exports.addLeadtime    = async (b, user) => { try { return ok(await repo.createLeadtime(b, user), 'Leadtime berhasil ditambahkan'); } catch(e) { return err(e); } };
+exports.editLeadtime   = async (id, b, user) => { try { const d = await repo.updateLeadtime(id, b, user); return d ? ok(d, 'Leadtime berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
 exports.hapusLeadtime  = async (id) => { try { await repo.deleteLeadtime(id); return ok(null, 'Leadtime berhasil dihapus'); } catch(e) { return err(e); } };
 
 // ── STOCK INDOMARET

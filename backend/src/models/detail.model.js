@@ -2,6 +2,7 @@
  * detail.model.js
  * Versi 4 — tambah field 'account' di semua tabel detail.
  * account: 'indomaret' | 'alfamart' | 'mt' (Modern Trade) | 'gt' (General Trade) — default: 'indomaret'
+ * Versi 5 — Leadtime punya kolom Order Tracking (asal, tujuan, driver, tahap, qty dimuat/diterima).
  */
 const sequelize = require('../config/database');
 const { DataTypes } = require('sequelize');
@@ -21,10 +22,21 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   productId:  { type: DataTypes.INTEGER, allowNull: false, references: { model: Product, key: 'id' } },
   qtyOrder:   { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   eta:        { type: DataTypes.DATEONLY, allowNull: false },
-  status:     { type: DataTypes.ENUM('Delivered', 'Delayed', 'Cancelled'), allowNull: false },
+  status:     { type: DataTypes.ENUM('On Process', 'Delivered', 'Delayed', 'Cancelled'), allowNull: false },
   tanggalKeluarPabrik: { type: DataTypes.DATEONLY, allowNull: true },
   notes:      { type: DataTypes.TEXT, allowNull: true },
   account:    accountField,
+  // ── Order Tracking (lihat models/tracking.model.js & utils/tracking.util.js)
+  direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' }, // inbound: pabrik → gudang
+  originId:      { type: DataTypes.INTEGER, allowNull: true },  // lokasi asal (tabel locations)
+  destinationId: { type: DataTypes.INTEGER, allowNull: true },  // lokasi tujuan
+  driverId:      { type: DataTypes.INTEGER, allowNull: true },  // user role driver
+  trackingStep:  { type: DataTypes.INTEGER, allowNull: true },  // 1–6, kosong = tanpa tracking
+  shipmentNo:    { type: DataTypes.STRING, allowNull: true },   // no. surat jalan
+  qtyLoaded:     { type: DataTypes.INTEGER, allowNull: true },  // qty dimuat (tahap 2)
+  qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },  // qty diterima baik (tahap 5)
+  qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },  // qty rusak / kurang (tahap 5)
+  stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // stok sudah ditambahkan?
 }, defaultOptions);
 
 // ── SERVICE LEVEL PERFORMANCE

@@ -5,6 +5,7 @@
  */
 import StatusChip from "./StatusChip";
 import { fmtRp, fmtDate } from "../../utils/format";
+import { LAST_STEP, stepLabel } from "../../constants/tracking";
 
 // Status performa produk: Lower (turun > 33%), Mid (±33%), Upper (naik > 33%)
 const PERFORMANCE_STYLE = {
@@ -116,7 +117,18 @@ export const DETAIL_COLUMNS = {
     {
       key: "status",
       label: "Status",
-      render: (v) => <StatusChip value={v} />,
+      // Pengiriman ber-driver: tampilkan juga tahap tracking & nama driver
+      render: (v, r) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusChip value={v} />
+          {r.trackingStep && (
+            <span className="text-[11px] whitespace-nowrap" style={{ color: "#64748b" }} data-export-skip>
+              {r.trackingStep}/{LAST_STEP} · {stepLabel(r.trackingStep)}
+              {r.driver?.username && <span style={{ color: "#94a3b8" }}> · {r.driver.username}</span>}
+            </span>
+          )}
+        </div>
+      ),
     },
     { key: "notes", label: "Notes", render: (v) => v ?? "—" },
   ],

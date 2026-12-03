@@ -25,6 +25,10 @@ const adminOrStaff = [auth, allowRoles('admin', 'staff')];
 app.use('/api/master-table', adminOrStaff, require('./modules/master-table/master.routes'));
 app.use('/api/detail/product-performance', adminOrStaff, require('./modules/detail/productPerformance.routes'));
 app.use('/api/detail', adminOrStaff, require('./modules/detail/detail.routes'));
+// Order Tracking: master lokasi & data tracking (admin + staff), halaman driver (driver saja)
+app.use('/api/location', adminOrStaff, require('./modules/tracking/location.routes'));
+app.use('/api/tracking', adminOrStaff, require('./modules/tracking/tracking.routes'));
+app.use('/api/driver', auth, allowRoles('driver'), require('./modules/tracking/driver.routes'));
 app.use('/api/activity-log', require('./modules/activity-log/activityLog.routes'));
 
 module.exports = app;

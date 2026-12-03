@@ -11,12 +11,15 @@ const sequelize = require('./config/database');
 
 require('./models/master-table.model');
 require('./models/detail.model');
+require('./models/tracking.model');
+const { ensureTrackingColumns } = require('./utils/tracking.util');
 
 const PORT = process.env.PORT || 3000;
 
 const User = require('./models/user.model');
 
-sequelize.sync({ alter: false  }).then(async () => {
+// Kolom tracking ditambahkan dulu ke tabel lama (kalau belum ada), baru sync membuat tabel baru (locations, tracking_logs)
+ensureTrackingColumns(sequelize).then(() => sequelize.sync({ alter: false })).then(async () => {
   console.log('[DB] Database synced');
   // Role lama 'user' → 'staff' (sekali jalan, aman diulang)
   const [moved] = await User.update({ role: 'staff' }, { where: { role: 'user' } });
@@ -37,6 +40,10 @@ sequelize.sync({ alter: false  }).then(async () => {
     console.log(`  GET      /api/detail/service-level/sales-per-brand`);
     console.log(`  GET/POST /api/detail/stock-distributor`);
     console.log(`  GET/POST /api/detail/forecast`);
+    console.log(`\n[ORDER TRACKING]`);
+    console.log(`  GET/POST /api/location`);
+    console.log(`  GET      /api/tracking/drivers · /api/tracking/:id`);
+    console.log(`  GET      /api/driver/tasks · POST /api/driver/tasks/:id/step · /issue`);
   });
 }).catch(err => {
   console.error('[ERROR] Database sync failed:', err);

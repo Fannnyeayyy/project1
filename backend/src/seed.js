@@ -22,6 +22,8 @@ const sequelize = require('./config/database');
 const User = require('./models/user.model');
 const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-table.model');
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
+const { Location, TrackingLog } = require('./models/tracking.model');
+const { stepLabel } = require('./utils/tracking.util');
 
 // ============================================================
 // 1. MASTER DATA (asli)
@@ -126,6 +128,8 @@ const USERS = [
   ['manager', 'manager123', 'admin'],
   ['staff', 'staff123', 'staff'],
   ['driver', 'driver123', 'driver'],
+  ['driver2', 'driver123', 'driver'],
+  ['driver3', 'driver123', 'driver'],
 ];
 
 // ============================================================
@@ -454,6 +458,71 @@ async function main() {
   await StockDistributor.bulkCreate(sd);
   const batchCount = sd.length / Object.keys(ACCOUNTS).length;
   console.log(`[6/6] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk semua channel), ${nearExpiry} produk slow moving dengan expire date dekat`);
+
+  // ---------- Order Tracking: lokasi + pengiriman inbound yang sedang jalan ----------
+  // Alamat fiktif (contoh) di sekitar Klaten / Yogyakarta / Surakarta
+  const LOCATIONS = [
+    { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101' },
+    { name: 'Gudang PT Tiga Mutiara Prima', type: 'warehouse', address: 'Jl. Solo–Yogya Km 3 No. 45, Ngawonggo, Ceper', city: 'Klaten', pic: 'Kepala Gudang', phone: '0272-555-0145' },
+    { name: 'DC Indomaret Klaten', type: 'customer', account: 'indomaret', address: 'Jl. Pemuda Selatan No. 88', city: 'Klaten', pic: 'Receiving DC', phone: '0272-555-0188' },
+    { name: 'DC Alfamart Yogyakarta', type: 'customer', account: 'alfamart', address: 'Jl. Ring Road Utara No. 21, Depok', city: 'Sleman', pic: 'Receiving DC', phone: '0274-555-0121' },
+    { name: 'Swalayan Mitra Sejahtera', type: 'customer', account: 'mt', address: 'Jl. Kaliurang Km 5 No. 9', city: 'Sleman', pic: 'Bu Rina', phone: '0812-5550-0909' },
+    { name: 'Toko Berkah Jaya', type: 'customer', account: 'gt', address: 'Jl. Veteran No. 17, Pasar Gede', city: 'Surakarta', pic: 'Pak Slamet', phone: '0813-5550-1717' },
+  ];
+  const locs = await Location.bulkCreate(LOCATIONS);
+  const factory = locs.find((l) => l.type === 'factory');
+  const warehouse = locs.find((l) => l.type === 'warehouse');
+  const drivers = (await User.findAll({ where: { role: 'driver' }, order: [['id', 'ASC']] }));
+  const adminUser = await User.findOne({ where: { username: 'admin' } });
+
+  // [tahap terakhir, status, driver ke-, hari ETA dari hari ini, catatan kendala]
+  const TRACKED = [
+    [1, 'On Process', 0, 3], [2, 'On Process', 0, 2], [3, 'On Process', 1, 1], [3, 'Delayed', 2, -1, 'Ban truk bocor di jalan tol, sedang diganti'],
+    [4, 'On Process', 1, 0], [5, 'On Process', 2, 0], [1, 'On Process', 2, 5],
+    [6, 'Delivered', 0, -2], [6, 'Delivered', 1, -4], [6, 'Delivered', 2, -6], [6, 'Delivered', 0, -9],
+  ];
+  const STEP_HOURS = [0, 20, 22, 30, 31, 32]; // jam setelah order dibuat untuk tiap tahap
+  const trackedRows = [];
+  const trackLogs = [];
+  let trackNo = 1;
+  for (const [step, status, dIdx, etaDays, issue] of TRACKED) {
+    const acc = Object.keys(ACCOUNTS)[trackNo % 4];
+    const p = carried[acc].filter((x) => x.utama)[trackNo % 5] || carried[acc][0];
+    const eta = addDays(today, etaDays);
+    // Pengiriman aktif: order dibuat beberapa jam lalu (cukup untuk tahap yang sudah dilewati)
+    const created = status === 'Delivered'
+      ? (() => { const c = addDays(eta, -2); c.setHours(8, 0, 0, 0); return c; })()
+      : new Date(Date.now() - (STEP_HOURS[step - 1] + 3) * 3600 * 1000);
+    const qtyOrder = 20 + (trackNo * 7) % 40;
+    const qtyLoaded = step >= 2 ? qtyOrder - (trackNo % 3 === 0 ? 2 : 0) : null;
+    const qtyReceived = step >= 5 ? qtyLoaded - (trackNo % 4 === 0 ? 1 : 0) : null;
+    const driver = drivers[dIdx % drivers.length];
+    const row = await LeadtimeDelivery.create({
+      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc,
+      qtyOrder, tanggalKeluarPabrik: iso(created), eta: iso(eta), status, notes: issue || null,
+      direction: 'inbound', originId: factory.id, destinationId: warehouse.id, driverId: driver.id,
+      trackingStep: step, shipmentNo: step >= 2 ? `SJ-${iso(created).replace(/-/g, '')}-${pad(trackNo)}` : null,
+      qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
+      stockApplied: status === 'Delivered', // stok demo sudah dihitung di Stock Distributor
+    });
+    trackedRows.push(row);
+    for (let st = 1; st <= step; st++) {
+      const at = new Date(created.getTime() + STEP_HOURS[st - 1] * 3600 * 1000);
+      if (at > new Date()) break;
+      const by = st === 1 ? adminUser : driver;
+      trackLogs.push({
+        leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
+        qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
+        note: st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton penyok saat bongkar` : null,
+      });
+      if (issue && st === step) {
+        trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 2 * 3600 * 1000) });
+      }
+    }
+    trackNo++;
+  }
+  await TrackingLog.bulkCreate(trackLogs.filter((l) => l.createdAt <= new Date()));
+  console.log(`      Order Tracking: ${locs.length} lokasi, ${trackedRows.length} pengiriman ber-driver (${drivers.map((d) => d.username).join(', ')})`);
 
   // ---------- Activity Log (contoh riwayat 14 hari terakhir, kalau fitur sudah dipasang) ----------
   if (ActivityLog) {

@@ -6,6 +6,7 @@ import Navbar from "../components/Navbar";
 import BrandSection from "../components/mastertable/BrandSection";
 import SubBrandTable from "../components/mastertable/SubBrandTable";
 import ProductTable from "../components/mastertable/ProductTable";
+import LocationSection from "../components/mastertable/LocationSection";
 import FormSubBrand from "../models/FormSubBrand";
 import FormProduct from "../models/FormProduct";
 import DeleteConfirmation from "../components/DeleteConfirmation";
@@ -168,6 +169,9 @@ function MasterTable() {
               </div>
               <ProductTable products={products} subBrands={subBrands} brands={brand} onEdit={handleEditProduct} onDelete={handleDeleteProduct} onPricesSaved={(msg) => { showToast(msg); getProduct(); }} />
             </div>
+
+            {/* Locations (Order Tracking) */}
+            <LocationSection onToast={showToast} />
           </div>
         </main>
       </div>

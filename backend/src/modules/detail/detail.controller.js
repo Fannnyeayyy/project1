@@ -10,8 +10,8 @@ const respond = (res, result) => result.success ? res.json(result) : res.status(
 
 // ── LEADTIME 
 exports.getLeadtime   = async (req, res) => respond(res, await svc.getLeadtime(req.query));
-exports.addLeadtime   = async (req, res) => respond(res, await svc.addLeadtime(req.body));
-exports.editLeadtime  = async (req, res) => respond(res, await svc.editLeadtime(req.params.id, req.body));
+exports.addLeadtime   = async (req, res) => respond(res, await svc.addLeadtime(req.body, req.user));
+exports.editLeadtime  = async (req, res) => respond(res, await svc.editLeadtime(req.params.id, req.body, req.user));
 exports.hapusLeadtime = async (req, res) => respond(res, await svc.hapusLeadtime(req.params.id));
 
 // ── STOCK INDOMARET ─

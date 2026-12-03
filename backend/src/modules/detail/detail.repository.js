@@ -2,13 +2,17 @@
  * detail.repository.js
  * Layer akses database — semua query support filter 'account'.
  * Stock Distributor: create/update/delete auto-sync kedua account.
- * Leadtime: auto-add Stock Distributor saat status = 'Delivered'.
+ * Leadtime: auto-add Stock Distributor saat status = 'Delivered' (sekali saja, ditandai stockApplied).
+ *   Pengiriman dengan driver (Order Tracking) menambah stok sebesar qty diterima baik.
  * Harga per karton mengikuti harga tahunan produk (lihat utils/productPrice.util.js).
  */
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { fn, col, Op } = require('sequelize');
 const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.util');
+const { Location, TrackingLog } = require('../../models/tracking.model');
+const User = require('../../models/user.model');
+const { stepLabel } = require('../../utils/tracking.util');
 
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
 const includeSubBrand = { model: SubBrand, attributes: ['id', 'name'] };
@@ -33,9 +37,10 @@ const plus24Months = (dateStr) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const autoCreateSD = async (data) => {
+const autoCreateSD = async (data, qty) => {
   const harga = await getHarga(data.productId, data.eta);
-  const qtyAdd = parseInt(data.qtyOrder) || 0;
+  const qtyAdd = parseInt(qty ?? data.qtyOrder) || 0;
+  if (qtyAdd <= 0) return;
 
   const expiredDate = plus24Months(data.eta);
   for (const acc of ALL_ACCOUNTS) {
@@ -67,28 +72,73 @@ const autoCreateSD = async (data) => {
 };
 
 // ── LEADTIME DELIVERY (auto-add SD on Delivered)
+// Data tracking ikut dikirim: lokasi asal/tujuan (termasuk yang sudah dihapus) & nama driver
+const includeTracking = [
+  { model: Location, as: 'origin', paranoid: false, attributes: ['id', 'name', 'type', 'address', 'city', 'pic', 'phone'] },
+  { model: Location, as: 'destination', paranoid: false, attributes: ['id', 'name', 'type', 'address', 'city', 'pic', 'phone'] },
+  { model: User, as: 'driver', attributes: ['id', 'username'] },
+];
+
 const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   const where = {};
   if (brandId)    where.brandId    = parseInt(brandId);
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (account)    where.account    = account;
-  return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
+  return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['createdAt', 'DESC']] });
 };
 
-const createLeadtime = async (data) => {
+const logTracking = (leadtimeId, user, entry) =>
+  TrackingLog.create({ leadtimeId, userId: user?.id ?? null, username: user?.username ?? null, ...entry });
+
+// Kolom tracking yang boleh diisi admin lewat form Leadtime
+const cleanTracking = (data) => {
+  const out = { ...data };
+  for (const k of ['originId', 'destinationId', 'driverId']) if (k in out) out[k] = out[k] ? parseInt(out[k]) : null;
+  // kolom ini hanya diubah lewat alur driver
+  delete out.trackingStep; delete out.qtyLoaded; delete out.qtyReceived; delete out.qtyDamaged;
+  delete out.shipmentNo; delete out.stockApplied;
+  return out;
+};
+
+// Tambah stok sekali saja: qty diterima baik (kalau lewat tracking) atau qty order
+const applyStock = async (record) => {
+  if (record.stockApplied) return;
+  const qty = record.qtyReceived ?? record.qtyOrder;
+  await autoCreateSD(record.toJSON(), qty);
+  await record.update({ stockApplied: true });
+};
+
+const createLeadtime = async (input, user) => {
+  const data = cleanTracking(input);
+  // Pilih driver → pengiriman masuk Order Tracking: mulai dari tahap 1, status On Process
+  if (data.driverId) { data.trackingStep = 1; data.status = 'On Process'; }
   const record = await LeadtimeDelivery.create(data);
-  if (data.status === 'Delivered') await autoCreateSD(data);
+  if (record.trackingStep) await logTracking(record.id, user, { event: 'step', step: 1, label: stepLabel(1), qty: record.qtyOrder });
+  if (record.status === 'Delivered') await applyStock(record);
   return record;
 };
 
-const updateLeadtime = async (id, data) => {
+const updateLeadtime = async (id, input, user) => {
   const r = await LeadtimeDelivery.findByPk(id);
   if (!r) return null;
+  const data = cleanTracking(input);
   const wasBefore = r.status;
+  // Driver baru dipilih untuk pengiriman yang belum ada tracking-nya & belum selesai → mulai tahap 1
+  const startTracking = data.driverId && !r.trackingStep && !['Delivered', 'Cancelled'].includes(data.status);
+  if (startTracking) { data.trackingStep = 1; if (data.status !== 'Delayed') data.status = 'On Process'; }
+  const driverChanged = r.trackingStep && data.driverId && data.driverId !== r.driverId;
   await r.update(data);
-  if (data.status === 'Delivered' && wasBefore !== 'Delivered') {
-    await autoCreateSD({ ...r.toJSON(), ...data });
+
+  if (startTracking) await logTracking(r.id, user, { event: 'step', step: 1, label: stepLabel(1), qty: r.qtyOrder });
+  if (driverChanged) {
+    const d = await User.findByPk(data.driverId);
+    await logTracking(r.id, user, { event: 'admin', step: r.trackingStep, label: 'Driver Changed', note: d ? `Driver: ${d.username}` : null });
   }
+  if (r.trackingStep && data.status && data.status !== wasBefore) {
+    if (data.status === 'Cancelled') await logTracking(r.id, user, { event: 'cancel', step: r.trackingStep, label: 'Cancelled', note: data.notes || null });
+    else if (data.status === 'Delivered') await logTracking(r.id, user, { event: 'admin', step: r.trackingStep, label: 'Marked Delivered by Admin' });
+  }
+  if (r.status === 'Delivered' && wasBefore !== 'Delivered') await applyStock(r);
   return r;
 };
 
@@ -233,7 +283,7 @@ const updateForecast = async (id, data) => { const r = await Forecast.findByPk(i
 const deleteForecast = async (id) => Forecast.destroy({ where: { id } });
 
 module.exports = {
-  findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime,
+  findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime, applyStock, logTracking, includeTracking,
   findAllServiceLevel, getTotalSalesPerBrand, createServiceLevel, updateServiceLevel, deleteServiceLevel,
   findAllStockDistributor, createStockDistributor, updateStockDistributor, deleteStockDistributor,
   findAllForecast, getLatestForecastPerBrand, createForecast, updateForecast, deleteForecast,

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { X, AlertCircle } from "lucide-react";
+import { X, AlertCircle, Truck } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
+import { getLocations, getDrivers } from "../services/trackingService";
+import { stepLabel, fullAddress } from "../constants/tracking";
 
-const STATUS_OPTIONS = ["Delivered", "Delayed", "Cancelled"];
+const STATUS_OPTIONS = ["On Process", "Delivered", "Delayed", "Cancelled"];
 const RULES = {
   brandId: v.positiveInt("Brand"),
   subBrandId: v.positiveInt("Sub Brand"),
@@ -11,7 +13,10 @@ const RULES = {
   qtyOrder: v.int("Qty Order", 1),
   eta: (val, form) =>
     v.requiredDate("ETA")(val) || v.etaAfterFactory()(val, form),
-  status: v.required("Status"),
+  // Pilih driver → status otomatis On Process, jadi tidak wajib dipilih
+  status: (val, form) => (form.driverId ? null : v.required("Status")(val)),
+  originId: (val, form) => (form.driverId && !val ? "Origin wajib dipilih kalau ada driver" : null),
+  destinationId: (val, form) => (form.driverId && !val ? "Destination wajib dipilih kalau ada driver" : null),
   tanggalKeluarPabrik: v.requiredDate("Tgl Keluar Pabrik"),
 };
 
@@ -53,6 +58,9 @@ const EMPTY = {
   status: "",
   tanggalKeluarPabrik: "",
   notes: "",
+  originId: "",
+  destinationId: "",
+  driverId: "",
 };
 
 function FormLeadtime({
@@ -68,6 +76,19 @@ function FormLeadtime({
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
   const { errors, validate, clearError } = useFormValidation(RULES);
+  const [locations, setLocations] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+
+  // Lokasi & driver untuk Order Tracking (diambil tiap form dibuka supaya selalu terbaru)
+  useEffect(() => {
+    if (!isOpen) return;
+    getLocations().then((r) => r.success && setLocations(r.data));
+    getDrivers().then((r) => r.success && setDrivers(r.data));
+  }, [isOpen]);
+  const factories = locations.filter((l) => l.type === "factory");
+  const warehouses = locations.filter((l) => l.type === "warehouse");
+  const tracked = !!editData?.trackingStep; // pengiriman ini sudah masuk Order Tracking
+  const autoStatus = !!form.driverId && !tracked; // status otomatis On Process
 
   useEffect(() => {
     setForm(
@@ -82,6 +103,9 @@ function FormLeadtime({
             status: STATUS_OPTIONS.includes(editData.status) ? editData.status : "",
             tanggalKeluarPabrik: editData.tanggalKeluarPabrik ?? "",
             notes: editData.notes ?? "",
+            originId: editData.originId ?? "",
+            destinationId: editData.destinationId ?? "",
+            driverId: editData.driverId ?? "",
           }
         : EMPTY,
     );
@@ -120,6 +144,10 @@ function FormLeadtime({
         subBrandId: parseInt(form.subBrandId),
         productId: parseInt(form.productId),
         qtyOrder: parseInt(form.qtyOrder),
+        originId: form.originId ? parseInt(form.originId) : null,
+        destinationId: form.destinationId ? parseInt(form.destinationId) : null,
+        driverId: form.driverId ? parseInt(form.driverId) : null,
+        ...(autoStatus ? { status: "On Process" } : {}),
       },
       editData?.id,
     );
@@ -254,20 +282,66 @@ function FormLeadtime({
             </div>
           </div>
 
+          {/* ── Order Tracking (opsional): pilih driver → driver update tahap pengiriman dari HP */}
+          <div className="rounded-lg p-4 flex flex-col gap-3" style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+            <div className="flex items-center gap-2">
+              <Truck size={15} style={{ color: "#2563eb" }} />
+              <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#475569" }}>Order Tracking</span>
+              <span className="text-xs" style={{ color: "#94a3b8" }}>{tracked ? `· ${stepLabel(editData.trackingStep)}` : "· optional"}</span>
+            </div>
+            <div>
+              <label style={ls}>Driver</label>
+              <select value={form.driverId} onChange={(e) => set("driverId", e.target.value)}
+                disabled={tracked && ["Delivered", "Cancelled"].includes(editData.status)}
+                style={{ ...ic(errors.driverId), appearance: "none" }}>
+                <option value="" disabled={tracked}>{tracked ? "Choose driver" : "No driver (no tracking)"}</option>
+                {drivers.map((d) => <option key={d.id} value={d.id}>{d.username}</option>)}
+              </select>
+              {drivers.length === 0 && <span className="text-xs" style={{ color: "#94a3b8" }}>No driver accounts yet — add one in User.</span>}
+            </div>
+            {(form.driverId || tracked) && (
+              <>
+                <div>
+                  <label style={ls}>Origin (Factory) <span style={{ color: "#ef4444" }}>*</span></label>
+                  <select value={form.originId} onChange={(e) => set("originId", e.target.value)} style={{ ...ic(errors.originId), appearance: "none" }}>
+                    <option value="">Choose factory</option>
+                    {factories.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                  {form.originId && <span className="text-xs" style={{ color: "#94a3b8" }}>{fullAddress(locations.find((l) => l.id === parseInt(form.originId)))}</span>}
+                  <Err msg={errors.originId} />
+                </div>
+                <div>
+                  <label style={ls}>Destination (Warehouse) <span style={{ color: "#ef4444" }}>*</span></label>
+                  <select value={form.destinationId} onChange={(e) => set("destinationId", e.target.value)} style={{ ...ic(errors.destinationId), appearance: "none" }}>
+                    <option value="">Choose warehouse</option>
+                    {warehouses.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                  {form.destinationId && <span className="text-xs" style={{ color: "#94a3b8" }}>{fullAddress(locations.find((l) => l.id === parseInt(form.destinationId)))}</span>}
+                  <Err msg={errors.destinationId} />
+                </div>
+                {(factories.length === 0 || warehouses.length === 0) && (
+                  <span className="text-xs" style={{ color: "#d97706" }}>Add a Factory and a Warehouse first in Master Table → Locations.</span>
+                )}
+              </>
+            )}
+          </div>
+
           <div>
-            <label style={ls}>Status <span style={{ color: "#ef4444" }}>*</span></label>
+            <label style={ls}>Status {!autoStatus && <span style={{ color: "#ef4444" }}>*</span>}</label>
+            {autoStatus ? (
+              <div style={{ ...ic(false), background: "#f1f5f9", color: "#64748b" }}>On Process (automatic — the driver updates it)</div>
+            ) : (
               <select
-              value={form.status}
-              onChange={(e) => set("status", e.target.value)}
-              style={{ ...ic(errors.status), appearance: "none", color: form.status ? "#1e293b" : "#94a3b8" }}
-            >
-              <option value="" disabled hidden>Pilih Status</option>
-              {STATUS_OPTIONS.map((s) => (
-                                <option key={s} value={s} style={{ color: "#1e293b" }}>
-                  {s}
-                </option>
-              ))}
-            </select>
+                value={form.status}
+                onChange={(e) => set("status", e.target.value)}
+                style={{ ...ic(errors.status), appearance: "none", color: form.status ? "#1e293b" : "#94a3b8" }}
+              >
+                <option value="" disabled hidden>Pilih Status</option>
+                {STATUS_OPTIONS.map((s) => (
+                  <option key={s} value={s} style={{ color: "#1e293b" }}>{s}</option>
+                ))}
+              </select>
+            )}
             <Err msg={errors.status} />
           </div>
 
