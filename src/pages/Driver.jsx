@@ -6,6 +6,8 @@
  *                Loaded & Verified → On the Way → Arrived (Check In) → Unloading & Inspection → Completed (Check Out)
  *   - Report Issue : status jadi Delayed + catatan untuk admin (tetap bisa lanjut tahap berikutnya)
  *   - History  : pengiriman yang sudah selesai / dibatalkan
+ * Foto (maks. 3) bisa dilampirkan di tiap tahap & lapor kendala. Check In menyimpan lokasi GPS,
+ * Check Out wajib isi nama penerima. Daftar tugas refresh otomatis tiap 30 detik.
  * Driver tidak bisa membuka Dashboard, Detail, Master Table, User, maupun Activity Log.
  */
 import { useEffect, useState } from "react";
@@ -21,6 +23,8 @@ import { clearSession } from "../utils/auth";
 import { getMyTasks, advanceStep, reportIssue } from "../services/trackingService";
 import { LAST_STEP, NEXT_ACTION, stepLabel, fullAddress } from "../constants/tracking";
 import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
+import PhotoPicker from "../components/tracking/PhotoPicker";
+import { getGps } from "../utils/imageCompress";
 
 const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -177,6 +181,10 @@ function TaskDetail({ task, onClose, onNext, onIssue, history = false }) {
           </div>
         )}
 
+        {task.receivedBy && (
+          <p className="text-sm" style={{ color: "#475569" }}>Received by <strong style={{ color: "#15803d" }}>{task.receivedBy}</strong></p>
+        )}
+
         <div>
           <p className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: "#64748b" }}>Timeline</p>
           <Timeline logs={task.logs} />
@@ -211,15 +219,28 @@ function StepForm({ task, onCancel, onDone }) {
   const [qtyLoaded, setQtyLoaded] = useState(String(task.qtyOrder));
   const [qtyReceived, setQtyReceived] = useState(String(loaded));
   const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [receivedBy, setReceivedBy] = useState("");
+  const [gps, setGps] = useState(next === 4 ? "loading" : null); // Check In: lokasi diambil otomatis
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (next !== 4) return;
+    getGps().then((g) => setGps(g || "none"));
+  }, [next]);
 
   const received = parseInt(qtyReceived);
   const damaged = isNaN(received) ? 0 : Math.max(0, loaded - received);
 
   const submit = async () => {
     setError("");
-    const body = { step: next, note };
+    const body = { step: next, note, photos };
+    if (next === 4 && gps && typeof gps === "object") Object.assign(body, gps);
+    if (next === LAST_STEP) {
+      if (!receivedBy.trim()) return setError("Fill in the receiver's name");
+      body.receivedBy = receivedBy.trim();
+    }
     if (next === 2) {
       if (!shipmentNo.trim()) return setError("Fill in the delivery note (surat jalan) number");
       const q = parseInt(qtyLoaded);
@@ -292,6 +313,25 @@ function StepForm({ task, onCancel, onDone }) {
           </div>
         )}
 
+        {next === 4 && (
+          <div className="rounded-xl p-3 text-sm flex items-center gap-2"
+            style={gps === "loading" ? { background: "#f1f5f9", color: "#64748b" } : gps === "none" ? { background: "#fffbeb", color: "#b45309" } : { background: "#eff6ff", color: "#1d4ed8" }}>
+            <MapPin size={15} />
+            {gps === "loading" ? "Getting your location..." : gps === "none" ? "Location not available (allow location access). You can still check in." : `Location captured (±${gps.accuracy} m)`}
+          </div>
+        )}
+
+        {next === LAST_STEP && (
+          <div>
+            <label style={lbl}>Receiver's name (required)</label>
+            <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} maxLength={100}
+              placeholder={task.destination?.pic ? `e.g. ${task.destination.pic}` : "Who received the goods?"} style={inp} />
+          </div>
+        )}
+
+        <PhotoPicker value={photos} onChange={setPhotos}
+          label={next === 2 ? "Photo of loaded goods / delivery note" : next === 5 ? "Photo of goods (damaged ones too)" : next === LAST_STEP ? "Photo of signed delivery note" : "Photos (optional)"} />
+
         <div>
           <label style={lbl}>Note {next === 5 && damaged > 0 ? "(required)" : "(optional)"}</label>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500}
@@ -300,7 +340,7 @@ function StepForm({ task, onCancel, onDone }) {
 
         {error && <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
 
-        <button onClick={submit} disabled={saving} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50"
+        <button onClick={submit} disabled={saving || gps === "loading"} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50"
           style={{ background: next === LAST_STEP ? "#16a34a" : "#2563eb" }}>
           {saving ? "Saving..." : `Confirm: ${NEXT_ACTION[next]}`}
         </button>
@@ -311,13 +351,15 @@ function StepForm({ task, onCancel, onDone }) {
 
 function IssueForm({ task, onCancel, onDone }) {
   const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     if (!note.trim()) return setError("Describe the issue");
     setSaving(true);
-    const res = await reportIssue(task.id, note.trim());
+    const gps = await getGps(5000); // lokasi kejadian (kalau diizinkan)
+    const res = await reportIssue(task.id, { note: note.trim(), photos, ...(gps || {}) });
     setSaving(false);
     if (!res.success) return setError(res.message);
     onDone(res.message);
@@ -337,6 +379,7 @@ function IssueForm({ task, onCancel, onDone }) {
         </div>
         <textarea value={note} onChange={(e) => { setNote(e.target.value); setError(""); }} rows={3} maxLength={500}
           placeholder="What happened?" style={{ ...inp, resize: "vertical" }} />
+        <PhotoPicker value={photos} onChange={setPhotos} label="Photo of the problem (flat tyre, damaged goods, ...)" />
         {error && <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
         <button onClick={submit} disabled={saving} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "#ef4444" }}>
           {saving ? "Sending..." : "Send to Admin"}
@@ -359,15 +402,21 @@ export default function Driver() {
   const [openId, setOpenId] = useState(null); // detail pengiriman yang sedang dibuka
   const [toast, setToast] = useState(null);
 
-  const load = async () => {
-    setLoading(true);
+  // silent = refresh otomatis di belakang (tanpa ikon loading & tanpa pesan error)
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     const [a, h] = await Promise.all([getMyTasks("active"), getMyTasks("history")]);
     if (a.success) setTasks(a.data);
     if (h.success) setHistory(h.data);
-    if (!a.success) setToast({ message: a.message, type: "error" });
-    setLoading(false);
+    if (!a.success && !silent) setToast({ message: a.message, type: "error" });
+    if (!silent) setLoading(false);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // Tugas baru dari admin muncul sendiri: refresh tiap 30 detik (hanya saat halaman sedang dibuka)
+    const timer = setInterval(() => { if (!document.hidden) load(true); }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const done = (message) => {
     setStepTask(null);
@@ -406,7 +455,7 @@ export default function Driver() {
               {tasks.length ? `${tasks.length} active ${tasks.length === 1 ? "delivery" : "deliveries"}` : "No active deliveries"}
             </p>
           </div>
-          <button onClick={load} disabled={loading} className="p-2.5 rounded-xl bg-white disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
+          <button onClick={() => load()} disabled={loading} className="p-2.5 rounded-xl bg-white disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           </button>
         </div>

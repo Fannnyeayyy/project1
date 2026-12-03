@@ -89,8 +89,11 @@ const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['createdAt', 'DESC']] });
 };
 
-const logTracking = (leadtimeId, user, entry) =>
-  TrackingLog.create({ leadtimeId, userId: user?.id ?? null, username: user?.username ?? null, ...entry });
+const logTracking = (leadtimeId, user, { photos, ...entry }) =>
+  TrackingLog.create({
+    leadtimeId, userId: user?.id ?? null, username: user?.username ?? null, ...entry,
+    photos: photos && photos.length ? JSON.stringify(photos) : null,
+  });
 
 // Kolom tracking yang boleh diisi admin lewat form Leadtime
 const cleanTracking = (data) => {
@@ -98,7 +101,7 @@ const cleanTracking = (data) => {
   for (const k of ['originId', 'destinationId', 'driverId']) if (k in out) out[k] = out[k] ? parseInt(out[k]) : null;
   // kolom ini hanya diubah lewat alur driver
   delete out.trackingStep; delete out.qtyLoaded; delete out.qtyReceived; delete out.qtyDamaged;
-  delete out.shipmentNo; delete out.stockApplied; delete out.stockBatches;
+  delete out.shipmentNo; delete out.stockApplied; delete out.stockBatches; delete out.receivedBy;
   return out;
 };
 

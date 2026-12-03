@@ -13,7 +13,10 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http:/
   .filter(Boolean);
 console.log('[CORS] Frontend yang diizinkan:', allowedOrigins.join(', '));
 app.use(cors({ origin: allowedOrigins }));
-app.use(express.json());
+// Batas 12 MB: driver bisa mengirim sampai 3 foto (base64) sekaligus
+app.use(express.json({ limit: '12mb' }));
+// Foto bukti pengiriman: http://localhost:3000/uploads/tracking/<nama-file>
+app.use('/uploads', express.static(require('./utils/upload.util').UPLOAD_ROOT));
 
 // Catat otomatis setiap tambah / edit / hapus yang berhasil
 app.use(activityLogger);

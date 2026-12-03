@@ -504,6 +504,7 @@ async function main() {
       trackingStep: step, shipmentNo: step >= 2 ? `SJ-${iso(created).replace(/-/g, '')}-${pad(trackNo)}` : null,
       qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
       stockApplied: status === 'Delivered', // stok demo sudah dihitung di Stock Distributor
+      receivedBy: status === 'Delivered' ? 'Pak Joko (Kepala Gudang)' : null,
     });
     trackedRows.push(row);
     for (let st = 1; st <= step; st++) {
@@ -513,7 +514,8 @@ async function main() {
       trackLogs.push({
         leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
         qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
-        note: st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton penyok saat bongkar` : null,
+        note: st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton penyok saat bongkar`
+          : st === 6 ? `Diterima oleh: ${row.receivedBy}` : null,
       });
       if (issue && st === step) {
         trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 2 * 3600 * 1000) });
@@ -556,6 +558,7 @@ async function main() {
       trackingStep: step, shipmentNo: step >= 2 ? `DO-${iso(created).replace(/-/g, '')}-${pad(outNo)}` : null,
       qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
       stockApplied: !!used, stockBatches: used ? JSON.stringify(used) : null,
+      receivedBy: status === 'Delivered' ? cust.pic : null,
     });
     trackedRows.push(row);
     for (let st = 1; st <= step; st++) {
@@ -566,7 +569,8 @@ async function main() {
         leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
         qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
         note: st === 2 && used ? 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ')
-          : st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton kurang saat dihitung customer` : null,
+          : st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton kurang saat dihitung customer`
+          : st === 6 ? `Diterima oleh: ${row.receivedBy}` : null,
       });
       if (issue && st === step) {
         trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 3600 * 1000) });
@@ -638,4 +642,4 @@ main().catch(async (err) => {
   console.error('\n[ERROR] Seed gagal:', err.message);
   await sequelize.close();
   process.exit(1);
-}); 
+});

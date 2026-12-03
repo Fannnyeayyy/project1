@@ -34,31 +34,41 @@ const DIRECTIONS = {
 };
 const ACTIVE_STATUS = ['On Process', 'Delayed'];
 
-// Tambah kolom tracking ke tabel leadtime_deliveries kalau belum ada (database lama, tanpa seed ulang)
+// Tambah kolom baru ke tabel lama kalau belum ada (database lama, tanpa seed ulang)
 const ensureTrackingColumns = async (sequelize) => {
   const { DataTypes } = require('sequelize');
   const qi = sequelize.getQueryInterface();
-  const table = 'leadtime_deliveries';
-  let cols;
-  try { cols = await qi.describeTable(table); } catch { return; } // tabel belum ada → dibuat oleh sync
   const NEW_COLS = {
-    direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' },
-    originId:      { type: DataTypes.INTEGER, allowNull: true },
-    destinationId: { type: DataTypes.INTEGER, allowNull: true },
-    driverId:      { type: DataTypes.INTEGER, allowNull: true },
-    trackingStep:  { type: DataTypes.INTEGER, allowNull: true },
-    shipmentNo:    { type: DataTypes.STRING, allowNull: true },
-    qtyLoaded:     { type: DataTypes.INTEGER, allowNull: true },
-    qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },
-    qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },
-    stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
-    stockBatches:  { type: DataTypes.TEXT, allowNull: true },
+    leadtime_deliveries: {
+      direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' },
+      originId:      { type: DataTypes.INTEGER, allowNull: true },
+      destinationId: { type: DataTypes.INTEGER, allowNull: true },
+      driverId:      { type: DataTypes.INTEGER, allowNull: true },
+      trackingStep:  { type: DataTypes.INTEGER, allowNull: true },
+      shipmentNo:    { type: DataTypes.STRING, allowNull: true },
+      qtyLoaded:     { type: DataTypes.INTEGER, allowNull: true },
+      qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },
+      qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },
+      stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      stockBatches:  { type: DataTypes.TEXT, allowNull: true },
+      receivedBy:    { type: DataTypes.STRING, allowNull: true },
+    },
+    tracking_logs: {
+      photos:    { type: DataTypes.TEXT, allowNull: true },
+      latitude:  { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+      longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+      accuracy:  { type: DataTypes.INTEGER, allowNull: true },
+    },
   };
-  const added = [];
-  for (const [name, def] of Object.entries(NEW_COLS)) {
-    if (!cols[name]) { await qi.addColumn(table, name, def); added.push(name); }
+  for (const [table, cols] of Object.entries(NEW_COLS)) {
+    let existing;
+    try { existing = await qi.describeTable(table); } catch { continue; } // tabel belum ada → dibuat oleh sync
+    const added = [];
+    for (const [name, def] of Object.entries(cols)) {
+      if (!existing[name]) { await qi.addColumn(table, name, def); added.push(name); }
+    }
+    if (added.length) console.log(`[DB] Kolom baru ditambahkan ke ${table}: ${added.join(', ')}`);
   }
-  if (added.length) console.log(`[DB] Kolom tracking ditambahkan ke ${table}: ${added.join(', ')}`);
 };
 
 module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ensureTrackingColumns };

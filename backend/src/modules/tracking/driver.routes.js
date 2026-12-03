@@ -1,8 +1,10 @@
 /**
  * driver.routes.js — API khusus role driver (hanya pengiriman yang ditugaskan ke dirinya).
  *   GET  /api/driver/tasks?scope=active|history
- *   POST /api/driver/tasks/:id/step   { step, shipmentNo, qtyLoaded, qtyReceived, note }
- *   POST /api/driver/tasks/:id/issue  { note }   → Lapor Kendala (status Delayed)
+ *   POST /api/driver/tasks/:id/step   { step, shipmentNo, qtyLoaded, qtyReceived, receivedBy, note, photos[], latitude, longitude }
+ *   POST /api/driver/tasks/:id/issue  { note, photos[] }   → Lapor Kendala (status Delayed)
+ * Foto (maks. 3, base64) boleh dilampirkan di setiap tahap & lapor kendala.
+ * Tahap 4 (Check In) menyimpan lokasi GPS driver. Tahap 6 (Check Out) wajib isi nama penerima.
  * Outbound: stok gudang dikurangi FEFO saat tahap 2 (Loaded & Verified).
  */
 const express = require('express');
@@ -13,6 +15,16 @@ const { Brand, Product } = require('../../models/master-table.model');
 const { TrackingLog } = require('../../models/tracking.model');
 const { includeTracking, applyStock, logTracking, deductStockFEFO } = require('../detail/detail.repository');
 const { LAST_STEP, stepLabel, ACTIVE_STATUS } = require('../../utils/tracking.util');
+const { checkPhotos, savePhotos } = require('../../utils/upload.util');
+
+// Lokasi GPS dari HP driver (opsional — kalau izin lokasi ditolak, tetap boleh lanjut)
+const readGps = (b) => {
+  const lat = parseFloat(b.latitude);
+  const lng = parseFloat(b.longitude);
+  if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return {};
+  const acc = parseInt(b.accuracy);
+  return { latitude: lat, longitude: lng, accuracy: isNaN(acc) ? null : acc };
+};
 
 const fail = (res, code, message) => res.status(code).json({ success: false, message });
 
@@ -59,6 +71,8 @@ router.post('/tasks/:id/step', async (req, res) => {
     }
 
     const note = String(req.body.note || '').trim().slice(0, 500) || null;
+    const photoError = checkPhotos(req.body.photos);
+    if (photoError) return fail(res, 422, photoError);
     const update = { trackingStep: next, status: next === LAST_STEP ? 'Delivered' : 'On Process' };
     let qty = null;
 
@@ -71,6 +85,13 @@ router.post('/tasks/:id/step', async (req, res) => {
       if (qtyLoaded > task.qtyOrder) return fail(res, 422, `Qty dimuat tidak boleh lebih dari qty order (${task.qtyOrder})`);
       Object.assign(update, { shipmentNo, qtyLoaded });
       qty = qtyLoaded;
+    }
+
+    if (next === LAST_STEP) { // Check Out: bukti serah terima
+      const receivedBy = String(req.body.receivedBy || '').trim();
+      if (!receivedBy) return fail(res, 422, 'Nama penerima wajib diisi');
+      if (receivedBy.length > 100) return fail(res, 422, 'Nama penerima maks 100 karakter');
+      update.receivedBy = receivedBy;
     }
 
     // Outbound: barang keluar gudang saat dimuat → stok berkurang FEFO (expire paling dekat dulu)
@@ -95,7 +116,13 @@ router.post('/tasks/:id/step', async (req, res) => {
     }
 
     await task.update(update);
-    await logTracking(task.id, req.user, { event: 'step', step: next, label: stepLabel(next), note: [note, fefoNote].filter(Boolean).join(' · ') || null, qty });
+    const extraNote = next === LAST_STEP ? `Diterima oleh: ${update.receivedBy}` : null;
+    await logTracking(task.id, req.user, {
+      event: 'step', step: next, label: stepLabel(next), qty,
+      note: [extraNote, note, fefoNote].filter(Boolean).join(' · ') || null,
+      photos: savePhotos(req.body.photos),
+      ...(next === 4 ? readGps(req.body) : {}), // lokasi saat Check In
+    });
     if (next === LAST_STEP) await applyStock(task); // inbound: stok gudang bertambah sebesar qty diterima baik
 
     const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
@@ -111,9 +138,14 @@ router.post('/tasks/:id/issue', async (req, res) => {
     const note = String(req.body.note || '').trim();
     if (!note) return fail(res, 422, 'Jelaskan kendalanya');
     if (note.length > 500) return fail(res, 422, 'Catatan maks 500 karakter');
+    const photoError = checkPhotos(req.body.photos);
+    if (photoError) return fail(res, 422, photoError);
 
     await task.update({ status: 'Delayed', notes: note });
-    await logTracking(task.id, req.user, { event: 'issue', step: task.trackingStep, label: 'Issue Reported', note });
+    await logTracking(task.id, req.user, {
+      event: 'issue', step: task.trackingStep, label: 'Issue Reported', note,
+      photos: savePhotos(req.body.photos), ...readGps(req.body),
+    });
 
     const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
     res.json({ success: true, message: 'Kendala terkirim ke admin', data: fresh });

@@ -30,4 +30,4 @@ export const getStockInfo     = (productId) => call(async () => (await api.get(`
 // ── DRIVER ──────────────────────────────────────────────────────────────────
 export const getMyTasks   = (scope = "active") => call(async () => (await api.get("/driver/tasks", { params: { scope } })).data);
 export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/tasks/${id}/step`, body)).data);
-export const reportIssue  = (id, note) => call(async () => (await api.post(`/driver/tasks/${id}/issue`, { note })).data);
+export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/tasks/${id}/issue`, body)).data); // { note, photos, latitude, longitude }

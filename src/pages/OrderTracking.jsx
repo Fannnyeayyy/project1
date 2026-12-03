@@ -3,7 +3,8 @@
  * Semua pengiriman yang punya driver: Inbound (pabrik → gudang) dan Outbound (gudang → customer).
  *   - Admin : buat pengiriman baru, lihat detail, batalkan
  *   - Staff : hanya lihat
- * Klik satu baris → panel detail dengan tahap, alamat, qty, batch FEFO, dan riwayat.
+ * Klik satu baris → panel detail dengan tahap, alamat, qty, batch FEFO, foto bukti, GPS, dan riwayat.
+ * Data refresh otomatis tiap 30 detik supaya update dari driver langsung terlihat.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
@@ -77,16 +78,23 @@ export default function OrderTracking() {
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
-  const load = async () => {
-    setLoading(true);
+  const [refreshKey, setRefreshKey] = useState(0); // naik tiap refresh → panel detail ikut memuat ulang
+  const [lastUpdate, setLastUpdate] = useState(null);
+
+  // silent = refresh otomatis (tanpa ikon loading & tanpa pesan error)
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     const res = await getShipments();
-    if (res.success) setRows(res.data);
-    else setToast({ message: res.message, type: "error" });
-    setLoading(false);
+    if (res.success) { setRows(res.data); setLastUpdate(new Date()); setRefreshKey((k) => k + 1); }
+    else if (!silent) setToast({ message: res.message, type: "error" });
+    if (!silent) setLoading(false);
   };
   useEffect(() => {
     load();
     getDrivers().then((r) => r.success && setDrivers(r.data));
+    // Update dari driver muncul sendiri: refresh tiap 30 detik (hanya saat tab browser sedang dibuka)
+    const timer = setInterval(() => { if (!document.hidden) load(true); }, 30000);
+    return () => clearInterval(timer);
   }, []);
 
   const counts = useMemo(() => ({
@@ -153,7 +161,12 @@ export default function OrderTracking() {
                 <p className="text-xs" style={{ color: "#94a3b8" }}>Inbound: factory → warehouse · Outbound: warehouse → customer</p>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={load} disabled={loading} className="p-2 rounded-lg disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
+                {lastUpdate && (
+                  <span className="text-[11px] hidden md:inline" style={{ color: "#94a3b8" }}>
+                    Auto-refresh · updated {lastUpdate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                  </span>
+                )}
+                <button onClick={() => load()} disabled={loading} className="p-2 rounded-lg disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
                   <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
                 </button>
                 {isAdmin && (
@@ -250,7 +263,7 @@ export default function OrderTracking() {
         </main>
       </div>
 
-      <ShipmentDetail id={detailId} isAdmin={isAdmin} onClose={() => setDetailId(null)}
+      <ShipmentDetail id={detailId} refreshKey={refreshKey} isAdmin={isAdmin} onClose={() => setDetailId(null)}
         onChanged={(msg) => { setToast({ message: msg, type: "success" }); load(); }} />
       <FormShipment isOpen={formOpen} onClose={() => setFormOpen(false)} onSubmit={submitShipment} />
       <Toast isOpen={!!toast} message={toast?.message} type={toast?.type} onClose={() => setToast(null)} duration={3000} />

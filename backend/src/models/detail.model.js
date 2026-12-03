@@ -37,7 +37,8 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },  // qty diterima baik (tahap 5)
   qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },  // qty rusak / kurang (tahap 5)
   stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // stok sudah ditambah (inbound) / dikurangi (outbound)?
-  stockBatches:  { type: DataTypes.TEXT, allowNull: true },     // outbound: batch yang dikurangi (JSON), untuk dikembalikan kalau batal
+  stockBatches:  { type: DataTypes.TEXT, allowNull: true },
+  receivedBy:    { type: DataTypes.STRING, allowNull: true },   // nama penerima saat Check Out (bukti serah terima)     // outbound: batch yang dikurangi (JSON), untuk dikembalikan kalau batal
 }, defaultOptions);
 
 // ── SERVICE LEVEL PERFORMANCE

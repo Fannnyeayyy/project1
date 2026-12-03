@@ -38,7 +38,7 @@ const Stat = ({ label, value, tone = "#1e293b" }) => (
   </div>
 );
 
-export default function ShipmentDetail({ id, isAdmin, onClose, onChanged }) {
+export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -48,8 +48,12 @@ export default function ShipmentDetail({ id, isAdmin, onClose, onChanged }) {
   useEffect(() => {
     if (!id) return;
     setData(null); setCancelOpen(false); setReason(""); setError("");
-    getTrackingDetail(id).then((r) => r.success && setData(r.data));
   }, [id]);
+  // Muat data saat dibuka & tiap halaman refresh otomatis (tanpa menutup form pembatalan)
+  useEffect(() => {
+    if (!id) return;
+    getTrackingDetail(id).then((r) => r.success && setData(r.data));
+  }, [id, refreshKey]);
 
   if (!id) return null;
 
@@ -118,6 +122,9 @@ export default function ShipmentDetail({ id, isAdmin, onClose, onChanged }) {
               <span style={{ color: "#94a3b8" }}>Channel</span><span style={{ color: "#1e293b" }}>{ACCOUNT_LABEL[data.account] || data.account}</span>
               <span style={{ color: "#94a3b8" }}>Brand</span><span style={{ color: "#1e293b" }}>{data.brand?.name} · {data.sub_brand?.name}</span>
               <span style={{ color: "#94a3b8" }}>Created</span><span style={{ color: "#1e293b" }}>{fmtDay(data.tanggalKeluarPabrik)}</span>
+              {data.receivedBy && (<>
+                <span style={{ color: "#94a3b8" }}>Received by</span><span className="font-semibold" style={{ color: "#15803d" }}>{data.receivedBy}</span>
+              </>)}
             </div>
 
             {batches.length > 0 && (

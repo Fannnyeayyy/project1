@@ -2,10 +2,11 @@
  * TrackingTimeline.jsx
  * Komponen Order Tracking yang dipakai halaman Driver & halaman Order Tracking:
  *   - StepProgress : bulatan 6 tahap (Created → Completed)
- *   - Timeline     : riwayat kejadian (tahap, lapor kendala, dibatalkan) + waktu & siapa
+ *   - Timeline     : riwayat kejadian (tahap, lapor kendala, dibatalkan) + waktu & siapa, foto bukti, lokasi GPS
  *   - DirectionTag : label Inbound / Outbound
  */
-import { STEPS, DIRECTION, fmtDateTime } from "../../constants/tracking";
+import { MapPin } from "lucide-react";
+import { STEPS, DIRECTION, fmtDateTime, photoUrl, parsePhotos, mapsPoint } from "../../constants/tracking";
 
 export function StepProgress({ step, cancelled = false }) {
   const active = cancelled ? "#94a3b8" : "#2563eb";
@@ -54,6 +55,21 @@ export function Timeline({ logs = [] }) {
                 {l.qty != null && ` · ${l.qty} cartons`}
               </p>
               {l.note && <p className="text-xs mt-0.5 italic" style={{ color: "#475569" }}>"{l.note}"</p>}
+              {l.latitude != null && (
+                <a href={mapsPoint(l.latitude, l.longitude)} target="_blank" rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold mt-1" style={{ color: "#2563eb" }}>
+                  <MapPin size={12} /> GPS location{l.accuracy ? ` (±${l.accuracy} m)` : ""}
+                </a>
+              )}
+              {parsePhotos(l).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {parsePhotos(l).map((p) => (
+                    <a key={p} href={photoUrl(p)} target="_blank" rel="noreferrer" title="Open photo">
+                      <img src={photoUrl(p)} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: "1px solid #e2e8f0" }} />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </li>
         );
