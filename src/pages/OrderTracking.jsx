@@ -6,7 +6,7 @@
  * Klik satu baris → panel detail dengan tahap, alamat, qty, batch FEFO, foto bukti, GPS, dan riwayat.
  * Data refresh otomatis tiap 30 detik supaya update dari driver langsung terlihat.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, CheckCircle2, ChevronLeft, ChevronRight, ArrowRight, Download } from "lucide-react";
 import { exportToExcel } from "../utils/exportExcel";
@@ -97,7 +97,10 @@ export default function OrderTracking() {
   const [quick, setQuick] = useState(""); // filter kartu: active | delayed | overdue | delivered
   const [driverId, setDriverId] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [page, setPageRaw] = useState(1);
+  const scrollRef = useRef(null);
+  // Ganti halaman → isi tabel kembali ke paling atas
+  const setPage = (n) => { setPageRaw(n); scrollRef.current?.scrollTo({ top: 0 }); };
   const location = useLocation();
   // Dibuka dari Dashboard / tab Leadtime → panel detail pengiriman itu langsung terbuka
   const [detailId, setDetailId] = useState(location.state?.openId || null);
@@ -169,7 +172,7 @@ export default function OrderTracking() {
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col gap-5">
 
           {/* Ringkasan — klik untuk memfilter */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
             <SummaryCard icon={Truck} label="On Process" value={counts.active} color="#d97706" bg="#fef3c7"
               active={quick === "active"} onClick={() => resetPage(setQuick)(quick === "active" ? "" : "active")} />
             <SummaryCard icon={AlertTriangle} label="Delayed (issue reported)" value={counts.delayed} color="#ef4444" bg="#fee2e2"
@@ -180,8 +183,10 @@ export default function OrderTracking() {
               active={quick === "delivered"} onClick={() => resetPage(setQuick)(quick === "delivered" ? "" : "delivered")} />
           </div>
 
-          <div className="bg-white rounded-xl overflow-hidden" style={{ border: "1px solid #e2e8f0" }}>
-            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4" style={{ borderBottom: "1px solid #f1f5f9" }}>
+          {/* Kotak tabel mengisi sisa tinggi layar: judul & filter diam, hanya isi tabel yang di-scroll,
+              baris halaman (Prev/Next) selalu kelihatan di bawah. min-h supaya di layar pendek tidak terlalu sempit. */}
+          <div className="bg-white rounded-xl overflow-hidden flex flex-col flex-1 min-h-[420px]" style={{ border: "1px solid #e2e8f0" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 shrink-0" style={{ borderBottom: "1px solid #f1f5f9" }}>
               <div>
                 <span className="text-sm font-bold" style={{ color: "#1e293b" }}>Shipments</span>
                 <p className="text-xs" style={{ color: "#94a3b8" }}>Inbound: factory → warehouse · Outbound: warehouse → customer</p>
@@ -210,7 +215,7 @@ export default function OrderTracking() {
             </div>
 
             {/* Filter */}
-            <div className="px-6 py-3 flex flex-wrap items-center gap-3" style={{ borderBottom: "1px solid #f1f5f9", background: "#f8fafc" }}>
+            <div className="px-6 py-3 flex flex-wrap items-center gap-3 shrink-0" style={{ borderBottom: "1px solid #f1f5f9", background: "#f8fafc" }}>
               <div className="flex gap-1.5">
                 {[{ key: "", label: "All" }, ...DIRECTIONS].map((d) => (
                   <button key={d.key} onClick={() => resetPage(setDirection)(d.key)} className="text-xs font-semibold px-3 py-1.5 rounded-full"
@@ -237,9 +242,10 @@ export default function OrderTracking() {
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            <div ref={scrollRef} className="overflow-auto flex-1 min-h-0">
               <table className="w-full">
-                <thead>
+                {/* sticky: judul kolom tetap di atas waktu tabel di-scroll */}
+                <thead className="sticky top-0 z-10" style={{ background: "#f8fafc", boxShadow: "0 1px 0 #e2e8f0" }}>
                   <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
                     {["Shipment", "Product", "Qty", "Route", "Driver", "ETA", "Progress", "Status"].map((h) => (
                       <th key={h} className={th} style={{ color: "#64748b" }}>{h}</th>
@@ -256,7 +262,7 @@ export default function OrderTracking() {
                         <DirectionTag direction={r.direction} />
                         <span className="block text-xs mt-1 whitespace-nowrap" style={{ color: "#64748b" }}>{r.shipmentNo || `Order #${r.id}`}</span>
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold" style={{ color: "#1e293b" }}>
+                      <td className="px-4 py-3 text-sm font-semibold min-w-[200px]" style={{ color: "#1e293b" }}>
                         {r.product?.name}
                         <span className="block text-xs font-normal" style={{ color: "#94a3b8" }}>{r.brand?.name}</span>
                       </td>
@@ -284,11 +290,26 @@ export default function OrderTracking() {
               </table>
             </div>
 
-            <div className="flex items-center justify-between px-6 py-3" style={{ borderTop: "1px solid #f1f5f9" }}>
-              <span className="text-xs" style={{ color: "#94a3b8" }}>Page {current} of {pages}</span>
-              <div className="flex gap-1">
-                <button disabled={current <= 1} onClick={() => setPage(current - 1)} className="p-1.5 rounded-lg disabled:opacity-30" style={{ border: "1px solid #e2e8f0" }}><ChevronLeft size={15} /></button>
-                <button disabled={current >= pages} onClick={() => setPage(current + 1)} className="p-1.5 rounded-lg disabled:opacity-30" style={{ border: "1px solid #e2e8f0" }}><ChevronRight size={15} /></button>
+            <div className="flex items-center justify-between px-6 py-3 shrink-0" style={{ borderTop: "1px solid #f1f5f9" }}>
+              <span className="text-xs" style={{ color: "#94a3b8" }}>
+                {shown.length ? `Showing ${(current - 1) * PER_PAGE + 1}–${Math.min(current * PER_PAGE, shown.length)} of ${shown.length}` : "No data"}
+              </span>
+              <div className="flex items-center gap-1">
+                <button disabled={current <= 1} onClick={() => setPage(current - 1)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg disabled:opacity-30"
+                  style={{ border: "1px solid #e2e8f0", color: "#475569" }}><ChevronLeft size={14} /> Prev</button>
+                {Array.from({ length: pages }, (_, i) => i + 1)
+                  .filter((n) => n === 1 || n === pages || Math.abs(n - current) <= 1)
+                  .map((n, i, arr) => (
+                    <span key={n} className="flex items-center gap-1">
+                      {i > 0 && n - arr[i - 1] > 1 && <span className="text-xs px-1" style={{ color: "#94a3b8" }}>…</span>}
+                      <button onClick={() => setPage(n)} className="min-w-[30px] text-xs font-semibold px-2 py-1.5 rounded-lg"
+                        style={n === current ? { background: "#2563eb", color: "white" } : { border: "1px solid #e2e8f0", color: "#475569" }}>{n}</button>
+                    </span>
+                  ))}
+                <button disabled={current >= pages} onClick={() => setPage(current + 1)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg disabled:opacity-30"
+                  style={{ border: "1px solid #e2e8f0", color: "#475569" }}>Next <ChevronRight size={14} /></button>
               </div>
             </div>
           </div>
