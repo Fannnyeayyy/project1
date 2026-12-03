@@ -1,12 +1,13 @@
 /**
  * ShipmentDetail.jsx
- * Panel detail 1 pengiriman di halaman Order Tracking: tahap, rute + alamat, qty, batch FEFO, dan riwayat.
+ * Panel detail 1 pengiriman di halaman Order Tracking: tahap, rute + alamat, qty, batch FEFO, galeri foto, dan riwayat.
  * Admin bisa membatalkan pengiriman yang belum selesai (outbound yang sudah dimuat → stok dikembalikan).
  */
 import { useEffect, useState } from "react";
 import { X, MapPin, Phone, AlertTriangle, Ban } from "lucide-react";
 import StatusChip from "../detail/StatusChip";
 import { StepProgress, Timeline, DirectionTag } from "./TrackingTimeline";
+import PhotoGallery from "./PhotoGallery";
 import { getTrackingDetail, cancelShipment } from "../../services/trackingService";
 import { LAST_STEP, stepLabel, fullAddress } from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
@@ -139,6 +140,8 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                 </div>
               </div>
             )}
+
+            <PhotoGallery logs={data.logs} />
 
             <div>
               <p className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: "#64748b" }}>Timeline</p>

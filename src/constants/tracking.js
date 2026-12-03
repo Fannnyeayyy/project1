@@ -43,6 +43,11 @@ export const LOCATION_TYPE = Object.fromEntries(LOCATION_TYPES.map((t) => [t.key
 const FILE_BASE = API_URL.replace(/\/api\/?$/, "");
 export const photoUrl = (path) => `${FILE_BASE}/uploads/${path}`;
 export const parsePhotos = (log) => { try { return JSON.parse(log?.photos || "[]"); } catch { return []; } };
+// Semua foto dari riwayat pengiriman → [{ src, label, time, by, issue }] (dipakai galeri & lightbox)
+export const collectPhotos = (logs = []) =>
+  logs.flatMap((l) => parsePhotos(l).map((p) => ({
+    src: photoUrl(p), label: l.label, time: l.createdAt, by: l.username, issue: l.event === "issue",
+  })));
 export const mapsPoint = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
 // "Jl. ... , Klaten"

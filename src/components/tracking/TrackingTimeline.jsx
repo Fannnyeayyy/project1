@@ -5,8 +5,10 @@
  *   - Timeline     : riwayat kejadian (tahap, lapor kendala, dibatalkan) + waktu & siapa, foto bukti, lokasi GPS
  *   - DirectionTag : label Inbound / Outbound
  */
+import { useState } from "react";
 import { MapPin } from "lucide-react";
-import { STEPS, DIRECTION, fmtDateTime, photoUrl, parsePhotos, mapsPoint } from "../../constants/tracking";
+import { Lightbox } from "./PhotoGallery";
+import { STEPS, DIRECTION, fmtDateTime, photoUrl, parsePhotos, mapsPoint, collectPhotos } from "../../constants/tracking";
 
 export function StepProgress({ step, cancelled = false }) {
   const active = cancelled ? "#94a3b8" : "#2563eb";
@@ -35,8 +37,12 @@ export function StepProgress({ step, cancelled = false }) {
 }
 
 export function Timeline({ logs = [] }) {
+  const [open, setOpen] = useState(null); // foto yang sedang dibuka besar
+  const all = collectPhotos(logs);
   if (!logs.length) return <p className="text-xs" style={{ color: "#94a3b8" }}>No history yet.</p>;
   return (
+    <>
+    {open !== null && <Lightbox photos={all} index={open} onClose={() => setOpen(null)} onIndex={setOpen} />}
     <ol className="flex flex-col gap-3">
       {logs.map((l) => {
         const issue = l.event === "issue";
@@ -64,9 +70,9 @@ export function Timeline({ logs = [] }) {
               {parsePhotos(l).length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {parsePhotos(l).map((p) => (
-                    <a key={p} href={photoUrl(p)} target="_blank" rel="noreferrer" title="Open photo">
+                    <button key={p} type="button" onClick={() => setOpen(all.findIndex((x) => x.src === photoUrl(p)))} title="View photo">
                       <img src={photoUrl(p)} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: "1px solid #e2e8f0" }} />
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}
@@ -75,6 +81,7 @@ export function Timeline({ logs = [] }) {
         );
       })}
     </ol>
+    </>
   );
 }
 

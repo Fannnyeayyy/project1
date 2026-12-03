@@ -2,7 +2,8 @@
  * tracking.model.js
  * Order Tracking:
  *   - Location     : master lokasi (Pabrik, Gudang Distributor, Customer) lengkap dengan alamat.
- *   - TrackingLog  : riwayat tiap pengiriman (tahap berganti, lapor kendala, dibatalkan) + waktu & siapa.
+ *   - TrackingLog  : riwayat tiap pengiriman (tahap berganti, lapor kendala, dibatalkan) + waktu & siapa,
+ *                    foto bukti, dan lokasi GPS driver.
  * Pengirimannya sendiri tetap tabel leadtime_deliveries (kolom tracking ada di detail.model.js).
  */
 const sequelize = require('../config/database');
@@ -29,6 +30,10 @@ const TrackingLog = sequelize.define('tracking_log', {
   qty:        { type: DataTypes.INTEGER, allowNull: true },
   userId:     { type: DataTypes.INTEGER, allowNull: true },
   username:   { type: DataTypes.STRING, allowNull: true },
+  photos:     { type: DataTypes.TEXT, allowNull: true },          // JSON: ["tracking/xxx.jpg", ...]
+  latitude:   { type: DataTypes.DECIMAL(10, 7), allowNull: true }, // lokasi GPS driver (saat Check In)
+  longitude:  { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+  accuracy:   { type: DataTypes.INTEGER, allowNull: true },       // akurasi GPS dalam meter
 });
 
 // constraints: false → tidak bikin foreign key baru di tabel lama (aman untuk database yang sudah ada)

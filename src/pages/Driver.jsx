@@ -24,6 +24,7 @@ import { getMyTasks, advanceStep, reportIssue } from "../services/trackingServic
 import { LAST_STEP, NEXT_ACTION, stepLabel, fullAddress } from "../constants/tracking";
 import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
 import PhotoPicker from "../components/tracking/PhotoPicker";
+import PhotoGallery from "../components/tracking/PhotoGallery";
 import { getGps } from "../utils/imageCompress";
 
 const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
@@ -184,6 +185,8 @@ function TaskDetail({ task, onClose, onNext, onIssue, history = false }) {
         {task.receivedBy && (
           <p className="text-sm" style={{ color: "#475569" }}>Received by <strong style={{ color: "#15803d" }}>{task.receivedBy}</strong></p>
         )}
+
+        <PhotoGallery logs={task.logs} />
 
         <div>
           <p className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: "#64748b" }}>Timeline</p>

@@ -8,7 +8,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
-import { Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, CheckCircle2, ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
+import { Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, CheckCircle2, ChevronLeft, ChevronRight, ArrowRight, Download } from "lucide-react";
+import { exportToExcel } from "../utils/exportExcel";
+import { ACCOUNT_LABEL } from "../constants/accounts";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
@@ -17,7 +19,7 @@ import { DirectionTag } from "../components/tracking/TrackingTimeline";
 import ShipmentDetail from "../components/tracking/ShipmentDetail";
 import FormShipment from "../models/FormShipment";
 import { getShipments, getDrivers, createShipment } from "../services/trackingService";
-import { DIRECTIONS, TRACKING_STATUS, LAST_STEP, STEPS } from "../constants/tracking";
+import { DIRECTIONS, DIRECTION, TRACKING_STATUS, LAST_STEP, STEPS, stepLabel } from "../constants/tracking";
 import { currentRole } from "../constants/roles";
 
 const PER_PAGE = 10;
@@ -26,6 +28,30 @@ const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(
 const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—");
 const isActive = (r) => r.status === "On Process" || r.status === "Delayed";
 const isOverdue = (r) => isActive(r) && r.eta < todayIso();
+
+// Kolom file Excel (mengikuti filter yang sedang aktif)
+const EXPORT_COLUMNS = [
+  { key: "id", label: "No" },
+  { key: "shipmentNo", label: "Delivery Note", render: (v, r) => v || `Order #${r.id}` },
+  { key: "direction", label: "Type", render: (v) => DIRECTION[v]?.label || v },
+  { key: "product", label: "Product", render: (_, r) => r.product?.name || "—" },
+  { key: "brand", label: "Brand", render: (_, r) => r.brand?.name || "—" },
+  { key: "account", label: "Channel", render: (v) => ACCOUNT_LABEL[v] || v || "—" },
+  { key: "qtyOrder", label: "Qty Ordered" },
+  { key: "qtyLoaded", label: "Qty Loaded", render: (v) => v ?? "—" },
+  { key: "qtyReceived", label: "Qty Received", render: (v) => v ?? "—" },
+  { key: "qtyDamaged", label: "Qty Damaged", render: (v) => v ?? "—" },
+  { key: "origin", label: "From", render: (_, r) => r.origin?.name || "—" },
+  { key: "destination", label: "To", render: (_, r) => r.destination?.name || "—" },
+  { key: "city", label: "Destination City", render: (_, r) => r.destination?.city || "—" },
+  { key: "driver", label: "Driver", render: (_, r) => r.driver?.username || "—" },
+  { key: "tanggalKeluarPabrik", label: "Created", render: (v) => v || "—" },
+  { key: "eta", label: "ETA" },
+  { key: "trackingStep", label: "Step", render: (v) => `${v}/${LAST_STEP} ${stepLabel(v)}` },
+  { key: "status", label: "Status" },
+  { key: "receivedBy", label: "Received By", render: (v) => v || "—" },
+  { key: "notes", label: "Notes", render: (v) => v || "—" },
+];
 
 const th = "px-4 py-3 text-left text-[11px] font-bold uppercase tracking-widest whitespace-nowrap";
 
@@ -166,6 +192,12 @@ export default function OrderTracking() {
                     Auto-refresh · updated {lastUpdate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                   </span>
                 )}
+                <button onClick={() => exportToExcel({ columns: EXPORT_COLUMNS, data: shown, fileName: "Order_Tracking", sheetName: "Order Tracking" })}
+                  disabled={shown.length === 0}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg disabled:opacity-40"
+                  style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
+                  <Download size={13} /> Export Excel
+                </button>
                 <button onClick={() => load()} disabled={loading} className="p-2 rounded-lg disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
                   <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
                 </button>
