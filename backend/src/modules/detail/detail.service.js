@@ -25,10 +25,11 @@ exports.editServiceLevel   = async (id, b) => { try { const d = await repo.updat
 exports.hapusServiceLevel  = async (id) => { try { await repo.deleteServiceLevel(id); return ok(null, 'Service level berhasil dihapus'); } catch(e) { return err(e); } };
 
 // ── STOCK DISTRIBUTOR 
+exports.getStockCard          = async (productId, q) => { try { const d = await repo.getStockCard(parseInt(productId), q); return d ? ok(d) : { success: false, message: 'Produk tidak ditemukan' }; } catch(e) { return err(e); } };
 exports.getStockDistributor   = async (f) => { try { return ok(await repo.findAllStockDistributor(f)); } catch(e) { return err(e); } };
-exports.addStockDistributor   = async (b) => { try { const d = await repo.createStockDistributor(b); return ok(d, d.merged ? 'Stok ditambahkan ke batch yang sudah ada (expire date sama)' : 'Stock Distributor berhasil ditambahkan'); } catch(e) { return err(e); } };
-exports.editStockDistributor  = async (id, b) => { try { const d = await repo.updateStockDistributor(id, b); return d ? ok(d, 'Stock Distributor berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
-exports.hapusStockDistributor = async (id) => { try { await repo.deleteStockDistributor(id); return ok(null, 'Stock Distributor berhasil dihapus'); } catch(e) { return err(e); } };
+exports.addStockDistributor   = async (b, user) => { try { const d = await repo.createStockDistributor(b, { user, note: 'Added by admin' }); return ok(d, d.merged ? 'Stok ditambahkan ke batch yang sudah ada (expire date sama)' : 'Stock Distributor berhasil ditambahkan'); } catch(e) { return err(e); } };
+exports.editStockDistributor  = async (id, b, user) => { try { const d = await repo.updateStockDistributor(id, b, { user, note: b.notes || 'Quantity edited by admin' }); return d ? ok(d, 'Stock Distributor berhasil diupdate') : { success: false, message: 'Data tidak ditemukan' }; } catch(e) { return err(e); } };
+exports.hapusStockDistributor = async (id, user) => { try { await repo.deleteStockDistributor(id, { user, note: 'Batch deleted by admin' }); return ok(null, 'Stock Distributor berhasil dihapus'); } catch(e) { return err(e); } };
 
 // ── FORECAST 
 exports.getForecast          = async (f) => { try { return ok(await repo.findAllForecast(f)); } catch(e) { return err(e); } };

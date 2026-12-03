@@ -35,3 +35,5 @@ export const getLatestForecast    = ()  => call(async () => { const r = await ap
 export const tambahForecast       = (d) => call(async () => { const r = await api.post(`/detail/forecast`, d); return r.data; });
 export const editForecast         = (id, d) => call(async () => { const r = await api.put(`/detail/forecast/${id}`, d); return r.data; });
 export const hapusForecast        = (id) => call(async () => { const r = await api.delete(`/detail/forecast/${id}`); return r.data; });
+// ── KARTU STOK (riwayat keluar-masuk 1 produk) ────────────────────────────────
+export const getStockCard         = (productId, p) => call(async () => { const r = await api.get(`/detail/stock-card/${productId}`, { params: p }); return r.data; });

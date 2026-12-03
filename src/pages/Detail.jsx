@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import Toast from "../components/Toast";
 import FormLeadtime from "../models/FormLeadtime";
+import StockCard from "../components/detail/StockCard";
 import FormServiceLevel from "../models/FormServiceLevel";
 import FormStockDistributor from "../models/FormStockDistributor";
 import FormForecast from "../models/FormForecast";
@@ -12,7 +13,7 @@ import DataTable from "../components/detail/DataTable";
 import FilterBar from "../components/detail/FilterBar";
 import SummaryCards from "../components/detail/SummaryCards";
 import { DETAIL_COLUMNS } from "../components/detail/detailColumns";
-import { Truck, Gauge, BarChart2, Package, TrendingUp, Plus } from "lucide-react";
+import { Truck, Gauge, BarChart2, Package, TrendingUp, Plus, ScrollText } from "lucide-react";
 import {
   getLeadtime,
   tambahLeadtime,
@@ -40,6 +41,7 @@ function Detail({ account = "indomaret" }) {
   const location = useLocation();
   // Tab awal bisa dikirim dari halaman lain (misalnya panel Needs Attention di Dashboard)
   const [activeTab, setActiveTab] = useState(location.state?.tab || "leadtime");
+  const [stockCard, setStockCard] = useState(null); // { productId, name } → Kartu Stok terbuka
   // Pencarian awal dari Dashboard (nama produk) — hanya dipakai di tab yang dibuka pertama kali
   const [jumpSearch, setJumpSearch] = useState(location.state?.search || "");
   const selectTab = (key) => { setActiveTab(key); setJumpSearch(""); };
@@ -265,7 +267,18 @@ function Detail({ account = "indomaret" }) {
       onAdd: () => openAdd("stockDistributor"),
       onEdit: (r) => openEdit("stockDistributor", r),
       onDelete: (id) => openDelete("stockDistributor", id),
-      columns: DETAIL_COLUMNS.stock_distributor,
+      // Nama produk bisa diklik → Kartu Stok (riwayat keluar-masuk), untuk admin & staff
+      columns: DETAIL_COLUMNS.stock_distributor.map((c) => c.key !== "product" ? c : {
+        ...c,
+        render: (_, r) => (
+          <button onClick={() => setStockCard({ productId: r.productId, name: r.product?.name })}
+            title="Open Stock Card (in/out history)"
+            className="inline-flex items-center gap-1.5 text-left hover:underline" style={{ color: "#1e293b" }}>
+            {r.product?.name ?? "—"}
+            <ScrollText size={13} data-export-skip style={{ color: "#d97706" }} />
+          </button>
+        ),
+      }),
     },
     {
       key: "service_level",
@@ -385,6 +398,7 @@ function Detail({ account = "indomaret" }) {
         </main>
       </div>
 
+      <StockCard product={stockCard} onClose={() => setStockCard(null)} />
       <FormLeadtime
         isOpen={formOpen.leadtime}
         onClose={() => closeForm("leadtime")}

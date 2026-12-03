@@ -12,6 +12,7 @@ const sequelize = require('./config/database');
 require('./models/master-table.model');
 require('./models/detail.model');
 require('./models/tracking.model');
+require('./models/stockMovement.model'); // Kartu Stok
 const { ensureTrackingColumns } = require('./utils/tracking.util');
 
 const PORT = process.env.PORT || 3000;

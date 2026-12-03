@@ -5,6 +5,7 @@
  * Leadtime: auto-add Stock Distributor saat status = 'Delivered' (sekali saja, ditandai stockApplied).
  *   Pengiriman dengan driver (Order Tracking) menambah stok sebesar qty diterima baik.
  * Harga per karton mengikuti harga tahunan produk (lihat utils/productPrice.util.js).
+ * Setiap perubahan stok dicatat ke Kartu Stok (models/stockMovement.model.js) lewat recordMovement().
  */
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
@@ -13,6 +14,7 @@ const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.ut
 const { Location, TrackingLog } = require('../../models/tracking.model');
 const User = require('../../models/user.model');
 const { stepLabel } = require('../../utils/tracking.util');
+const StockMovement = require('../../models/stockMovement.model');
 
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
 const includeSubBrand = { model: SubBrand, attributes: ['id', 'name'] };
@@ -25,6 +27,21 @@ const getHarga = async (productId, date) => getPriceForDate(productId, date);
 // tiap batch disimpan salinannya per channel, dan yang ditampilkan selalu salinan STOCK_SOURCE.
 const ALL_ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
 const STOCK_SOURCE = 'indomaret';
+
+// ── KARTU STOK: catat 1 perubahan stok. Dipanggil SETELAH stok berubah, supaya `balance` = sisa terbaru.
+//   ctx: { user, reference, leadtimeId, note, at }  (at = waktu kejadian, dipakai seed)
+const recordMovement = async ({ productId, expiredDate = null, type, qty, source }, ctx = {}) => {
+  const n = parseInt(qty) || 0;
+  if (n <= 0) return;
+  const balance = (await StockDistributor.sum('stockQuantity', { where: { productId, account: STOCK_SOURCE } })) || 0;
+  await StockMovement.create({
+    productId, expiredDate, type, qty: n, balance, source,
+    reference: ctx.reference || null, leadtimeId: ctx.leadtimeId || null,
+    note: ctx.note ? String(ctx.note).slice(0, 250) : null,
+    userId: ctx.user?.id ?? null, username: ctx.user?.username ?? 'system',
+    ...(ctx.at ? { createdAt: ctx.at, updatedAt: ctx.at } : {}),
+  });
+};
 
 // ── HELPER: Auto-add Stock Distributor (semua channel)
 // Stok dicatat PER BATCH: kuncinya produk + expire date.
@@ -106,11 +123,16 @@ const cleanTracking = (data) => {
 };
 
 // Tambah stok sekali saja: qty diterima baik (kalau lewat tracking) atau qty order. Hanya inbound.
-const applyStock = async (record) => {
+const applyStock = async (record, user = null) => {
   if (record.stockApplied || record.direction === 'outbound') return;
   const qty = record.qtyReceived ?? record.qtyOrder;
   await autoCreateSD(record.toJSON(), qty);
   await record.update({ stockApplied: true });
+  await recordMovement(
+    { productId: record.productId, expiredDate: plus24Months(record.eta), type: 'in', qty, source: 'inbound' },
+    { user, leadtimeId: record.id, reference: record.shipmentNo || `Leadtime #${record.id}`,
+      note: record.trackingStep ? 'Inbound received at warehouse' : 'Leadtime set to Delivered' },
+  );
 };
 
 const createLeadtime = async (input, user) => {
@@ -119,7 +141,7 @@ const createLeadtime = async (input, user) => {
   if (data.driverId) { data.trackingStep = 1; data.status = 'On Process'; }
   const record = await LeadtimeDelivery.create(data);
   if (record.trackingStep) await logTracking(record.id, user, { event: 'step', step: 1, label: stepLabel(1), qty: record.qtyOrder });
-  if (record.status === 'Delivered') await applyStock(record);
+  if (record.status === 'Delivered') await applyStock(record, user);
   return record;
 };
 
@@ -143,7 +165,7 @@ const updateLeadtime = async (id, input, user) => {
     if (data.status === 'Cancelled') await logTracking(r.id, user, { event: 'cancel', step: r.trackingStep, label: 'Cancelled', note: data.notes || null });
     else if (data.status === 'Delivered') await logTracking(r.id, user, { event: 'admin', step: r.trackingStep, label: 'Marked Delivered by Admin' });
   }
-  if (r.status === 'Delivered' && wasBefore !== 'Delivered') await applyStock(r);
+  if (r.status === 'Delivered' && wasBefore !== 'Delivered') await applyStock(r, user);
   return r;
 };
 
@@ -197,7 +219,8 @@ const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, accoun
   return applyYearPrice(rows);
 };
 
-const createStockDistributor = async (data) => {
+// ctx diisi kalau penambahan ini perlu dicatat ke Kartu Stok (input admin)
+const createStockDistributor = async (data, ctx = null) => {
   if (!data.periodDate) data.periodDate = new Date().toISOString().split('T')[0]; // tanggal input
   const qty = parseInt(data.stockQuantity) || 0;
 
@@ -211,6 +234,7 @@ const createStockDistributor = async (data) => {
     const changes = { stockQuantity: newQty, totalValue: newQty * harga, lastUpdated: new Date() };
     await StockDistributor.update(changes, { where: { productId: data.productId, expiredDate: data.expiredDate } });
     await existing.reload();
+    if (ctx) await recordMovement({ productId: data.productId, expiredDate: data.expiredDate, type: 'in', qty, source: 'manual_add' }, ctx);
     return { ...existing.toJSON(), merged: true };
   }
 
@@ -220,12 +244,14 @@ const createStockDistributor = async (data) => {
   await StockDistributor.bulkCreate(
     ALL_ACCOUNTS.filter((a) => a !== STOCK_SOURCE).map((account) => ({ ...data, account }))
   );
+  if (ctx) await recordMovement({ productId: data.productId, expiredDate: data.expiredDate, type: 'in', qty, source: 'manual_add' }, ctx);
   return source;
 };
 
-const updateStockDistributor = async (id, data) => {
+const updateStockDistributor = async (id, data, ctx = {}) => {
   const r = await StockDistributor.findByPk(id);
   if (!r) return null;
+  const oldQty = parseInt(r.stockQuantity) || 0;
   const old = { productId: r.productId, expiredDate: r.expiredDate }; // kunci batch sebelum diubah
   const productId = data.productId || r.productId;
   const expiredDate = data.expiredDate || r.expiredDate;
@@ -249,16 +275,23 @@ const updateStockDistributor = async (id, data) => {
   });
   for (const copy of copies) await copy.update(syncData);
 
+  // Kartu Stok: catat selisih qty (ganti expire date saja → tidak ada perubahan jumlah)
+  const diff = (parseInt(r.stockQuantity) || 0) - oldQty;
+  if (diff !== 0) {
+    await recordMovement({ productId: r.productId, expiredDate: r.expiredDate, type: diff > 0 ? 'in' : 'out', qty: Math.abs(diff), source: 'manual_edit' }, ctx);
+  }
   return r;
 };
 
-const deleteStockDistributor = async (id) => {
+const deleteStockDistributor = async (id, ctx = {}) => {
   const r = await StockDistributor.findByPk(id);
   if (!r) return 0;
   await StockDistributor.destroy({
     where: { productId: r.productId, expiredDate: r.expiredDate, account: otherAccountsOf(r.account) }
   });
-  return StockDistributor.destroy({ where: { id } });
+  const n = await StockDistributor.destroy({ where: { id } });
+  await recordMovement({ productId: r.productId, expiredDate: r.expiredDate, type: 'out', qty: r.stockQuantity, source: 'manual_delete' }, ctx);
+  return n;
 };
 
 // ── STOK UNTUK PENGIRIMAN OUTBOUND (gudang → customer)
@@ -280,7 +313,7 @@ const stockInfo = async (productId, excludeId) => {
 
 // Kurangi stok FEFO: ambil dari batch yang expire paling dekat dulu. Semua channel ikut berubah.
 // Hasil: daftar batch yang dipakai [{ expiredDate, qty }] → disimpan untuk dikembalikan kalau batal.
-const deductStockFEFO = async (productId, qty) => {
+const deductStockFEFO = async (productId, qty, ctx = {}) => {
   const batches = await StockDistributor.findAll({
     where: { productId, account: STOCK_SOURCE, stockQuantity: { [Op.gt]: 0 } },
     order: [['expiredDate', 'ASC'], ['id', 'ASC']],
@@ -303,18 +336,51 @@ const deductStockFEFO = async (productId, qty) => {
     }
     used.push({ expiredDate: b.expiredDate, qty: take });
     left -= take;
+    await recordMovement({ productId, expiredDate: b.expiredDate, type: 'out', qty: take, source: 'outbound' }, ctx); // 1 baris per batch
   }
   return used;
 };
 
 // Kembalikan stok ke batch asalnya (pengiriman outbound dibatalkan setelah dimuat)
-const restoreStock = async (record, batches = []) => {
+const restoreStock = async (record, batches = [], user = null) => {
   for (const b of batches) {
     await createStockDistributor({
       brandId: record.brandId, subBrandId: record.subBrandId, productId: record.productId,
       stockQuantity: b.qty, expiredDate: b.expiredDate, avgL3m: 0,
     });
+    await recordMovement({ productId: record.productId, expiredDate: b.expiredDate, type: 'in', qty: b.qty, source: 'cancel' },
+      { user, leadtimeId: record.id, reference: record.shipmentNo, note: 'Outbound cancelled, returned to warehouse' });
   }
+};
+
+// ── KARTU STOK: riwayat 1 produk. from/to (YYYY-MM-DD) opsional.
+// Saldo awal = stok sekarang − semua perubahan yang tercatat (+ perubahan sebelum `from` kalau difilter)
+const getStockCard = async (productId, { from, to } = {}) => {
+  const product = await Product.findByPk(productId, { attributes: ['id', 'name', 'qtyPerCarton'], include: [includeSubBrand] });
+  if (!product) return null;
+  const current = (await StockDistributor.sum('stockQuantity', { where: { productId, account: STOCK_SOURCE } })) || 0;
+  const all = await StockMovement.findAll({ where: { productId }, order: [['createdAt', 'ASC'], ['id', 'ASC']] });
+  const delta = (m) => (m.type === 'in' ? m.qty : -m.qty);
+  const dayOf = (m) => {
+    const d = new Date(m.createdAt);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  let opening = current - all.reduce((a, m) => a + delta(m), 0); // stok sebelum pencatatan pertama
+  const rows = [];
+  for (const m of all) {
+    const day = dayOf(m);
+    if (from && day < from) { opening += delta(m); continue; }
+    if (to && day > to) continue;
+    rows.push(m);
+  }
+  const totalIn = rows.filter((m) => m.type === 'in').reduce((a, m) => a + m.qty, 0);
+  const totalOut = rows.filter((m) => m.type === 'out').reduce((a, m) => a + m.qty, 0);
+  const batches = await StockDistributor.findAll({
+    where: { productId, account: STOCK_SOURCE }, attributes: ['id', 'expiredDate', 'stockQuantity'],
+    order: [['expiredDate', 'ASC'], ['id', 'ASC']],
+  });
+  return { product, current, opening, totalIn, totalOut, closing: opening + totalIn - totalOut, rows, batches };
 };
 
 // ── FORECAST
@@ -345,7 +411,7 @@ const deleteForecast = async (id) => Forecast.destroy({ where: { id } });
 
 module.exports = {
   findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime, applyStock, logTracking, includeTracking,
-  stockInfo, deductStockFEFO, restoreStock,
+  stockInfo, deductStockFEFO, restoreStock, recordMovement, getStockCard,
   findAllServiceLevel, getTotalSalesPerBrand, createServiceLevel, updateServiceLevel, deleteServiceLevel,
   findAllStockDistributor, createStockDistributor, updateStockDistributor, deleteStockDistributor,
   findAllForecast, getLatestForecastPerBrand, createForecast, updateForecast, deleteForecast,

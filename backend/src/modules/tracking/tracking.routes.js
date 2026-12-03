@@ -127,7 +127,7 @@ router.post('/:id/cancel', admin, async (req, res) => {
     let restored = '';
     if (row.direction === 'outbound' && row.stockApplied) {
       const batches = JSON.parse(row.stockBatches || '[]');
-      await repo.restoreStock(row, batches);
+      await repo.restoreStock(row, batches, req.user);
       const qty = batches.reduce((a, x) => a + x.qty, 0);
       if (qty) restored = ` · ${qty} karton dikembalikan ke stok gudang`;
       await row.update({ stockApplied: false, stockBatches: null });

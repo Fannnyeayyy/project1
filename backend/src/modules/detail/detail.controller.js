@@ -24,10 +24,11 @@ exports.editServiceLevel   = async (req, res) => respond(res, await svc.editServ
 exports.hapusServiceLevel  = async (req, res) => respond(res, await svc.hapusServiceLevel(req.params.id));
 
 // ── STOCK DISTRIBUTOR 
+exports.getStockCard          = async (req, res) => respond(res, await svc.getStockCard(req.params.productId, req.query));
 exports.getStockDistributor   = async (req, res) => respond(res, await svc.getStockDistributor(req.query));
-exports.addStockDistributor   = async (req, res) => respond(res, await svc.addStockDistributor(req.body));
-exports.editStockDistributor  = async (req, res) => respond(res, await svc.editStockDistributor(req.params.id, req.body));
-exports.hapusStockDistributor = async (req, res) => respond(res, await svc.hapusStockDistributor(req.params.id));
+exports.addStockDistributor   = async (req, res) => respond(res, await svc.addStockDistributor(req.body, req.user));
+exports.editStockDistributor  = async (req, res) => respond(res, await svc.editStockDistributor(req.params.id, req.body, req.user));
+exports.hapusStockDistributor = async (req, res) => respond(res, await svc.hapusStockDistributor(req.params.id, req.user));
 
 // ── FORECAST
 exports.getForecast        = async (req, res) => respond(res, await svc.getForecast(req.query));

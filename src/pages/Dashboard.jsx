@@ -113,7 +113,12 @@ export default function Dashboard() {
       setAvailableMonths(uniqueMonths);
       setAvailableYears(uniqueYears);
 
-      const latestYM = uniqueMonths[0] || "";
+      // Default: bulan terakhir yang SUDAH SELESAI (data bulan berjalan baru sebagian, jadi angkanya
+      // kelihatan anjlok kalau dibandingkan bulan lalu). Bulan berjalan tetap bisa dipilih di filter.
+      const now = new Date();
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevYM = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+      const latestYM = uniqueMonths.includes(prevYM) ? prevYM : uniqueMonths[0] || "";
       setSelectedYear(latestYM.slice(0, 4) || "");
       setSelectedMonth(latestYM);
 

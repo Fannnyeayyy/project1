@@ -12,7 +12,7 @@ const router = express.Router();
 const { Op } = require('sequelize');
 const { LeadtimeDelivery } = require('../../models/detail.model');
 const { Brand, Product } = require('../../models/master-table.model');
-const { TrackingLog } = require('../../models/tracking.model');
+const { TrackingLog, Location } = require('../../models/tracking.model');
 const { includeTracking, applyStock, logTracking, deductStockFEFO } = require('../detail/detail.repository');
 const { LAST_STEP, stepLabel, ACTIVE_STATUS } = require('../../utils/tracking.util');
 const { checkPhotos, savePhotos } = require('../../utils/upload.util');
@@ -98,7 +98,10 @@ router.post('/tasks/:id/step', async (req, res) => {
     let fefoNote = null;
     if (next === 2 && task.direction === 'outbound') {
       try {
-        const used = await deductStockFEFO(task.productId, update.qtyLoaded);
+        const dest = await Location.findByPk(task.destinationId, { paranoid: false });
+        const used = await deductStockFEFO(task.productId, update.qtyLoaded, {
+          user: req.user, leadtimeId: task.id, reference: update.shipmentNo, note: `Outbound to ${dest?.name || 'customer'}`,
+        });
         Object.assign(update, { stockApplied: true, stockBatches: JSON.stringify(used) });
         fefoNote = 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ');
       } catch (e) { return fail(res, 409, e.message); }
@@ -123,7 +126,7 @@ router.post('/tasks/:id/step', async (req, res) => {
       photos: savePhotos(req.body.photos),
       ...(next === 4 ? readGps(req.body) : {}), // lokasi saat Check In
     });
-    if (next === LAST_STEP) await applyStock(task); // inbound: stok gudang bertambah sebesar qty diterima baik
+    if (next === LAST_STEP) await applyStock(task, req.user); // inbound: stok gudang bertambah sebesar qty diterima baik
 
     const fresh = await LeadtimeDelivery.findByPk(task.id, { include: taskInclude, order: logOrder });
     res.json({ success: true, message: `${stepLabel(next)} tersimpan`, data: fresh });

@@ -21,6 +21,8 @@ router.put   ('/service-level/:id',             auth, admin, validate(rules.serv
 router.delete('/service-level/:id',             auth, admin,                                ctrl.hapusServiceLevel);
 
 // STOCK DISTRIBUTOR
+// Kartu Stok: riwayat keluar-masuk 1 produk (?from=YYYY-MM-DD&to=YYYY-MM-DD)
+router.get   ('/stock-card/:productId', auth,  ctrl.getStockCard);
 router.get   ('/stock-distributor',     auth,             ctrl.getStockDistributor);
 router.post  ('/stock-distributor',     auth, admin, validate(rules.stockDistributor), ctrl.addStockDistributor);
 router.put   ('/stock-distributor/:id', auth, admin, validate(rules.stockDistributor), ctrl.editStockDistributor);

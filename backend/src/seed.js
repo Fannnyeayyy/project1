@@ -12,8 +12,9 @@
  *     daftar produk wajib Modern Trade & General Trade → data asli dari Data_Channel.xlsx (seed SQL lama)
  *   - Harga per tahun (2 tahun lalu, tahun lalu, tahun ini) → harga tahun ini = harga asli,
  *     tahun-tahun sebelumnya dihitung mundur dengan kenaikan bervariasi (ada yang naik tajam / turun)
- *   - Service Level, Forecast, Leadtime, Stock Distributor → dibangkitkan otomatis,
- *     dengan level penjualan 20 produk utama mengikuti data penjualan asli
+ *   - Service Level, Leadtime, Stock Distributor, Kartu Stok, Order Tracking → hasil SIMULASI gudang
+ *     hari per hari selama 3 tahun, jadi semuanya saling nyambung (lihat bagian "SIMULASI GUDANG").
+ *     Level penjualan 20 produk utama mengikuti data penjualan asli.
  */
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +24,7 @@ const User = require('./models/user.model');
 const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-table.model');
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Location, TrackingLog } = require('./models/tracking.model');
+const StockMovement = require('./models/stockMovement.model');
 const { stepLabel } = require('./utils/tracking.util');
 
 // ============================================================
@@ -331,135 +333,59 @@ async function main() {
   };
   const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
-  // ---------- Leadtime (12 bulan terakhir, per akun) ----------
-  // Qty order mengikuti penjualan produk di akun tsb. Status Delayed/Cancelled nanti
-  // menurunkan service level produk itu di bulan yang sama (lose sales naik).
-  const lt = [];
-  const disrupted = new Set(); // `${account}|${productId}|${YYYY-MM}` → pengiriman bermasalah
+  // ============================================================
+  // SIMULASI GUDANG 3 TAHUN (Januari 2 tahun lalu s/d hari ini), hari per hari.
+  // Semua data di bawah saling nyambung:
+  //   penjualan harian ke 4 channel  → stok berkurang FEFO      → Service Level (actual = yang terkirim)
+  //   stok tipis                     → pesan ke pabrik          → Leadtime Inbound (Delivered / Delayed / Cancelled)
+  //   barang datang                  → batch baru (exp +24 bln) → Stock Distributor
+  //   stok habis / pengiriman telat  → order tidak terpenuhi    → Lose Sales naik
+  //   batch kedaluwarsa              → dihapus dari stok        → Kartu Stok "Expired"
+  //   semua perubahan stok           → Kartu Stok (penjualan dicatat per minggu per channel)
+  //   2 minggu terakhir              → pengiriman ber-driver di Order Tracking (inbound & outbound)
+  // ============================================================
+  const NOW = new Date();
+  const H = 3600 * 1000;
+  const accs = Object.keys(ACCOUNTS);
+  const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const atHour = (d, h, m = 0) => { const x = new Date(d); x.setHours(h, m, 0, 0); return x; };
+  const clampNow = (t, back = 0) => (t > NOW ? new Date(NOW.getTime() - 60000 - back * 1000) : t);
+  const sameMonth = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+  const isCurrentMonth = (m) => sameMonth(m, today);
   const DELAY_NOTES = ['Menunggu armada pengiriman', 'Antrean bongkar di gudang distributor', 'Cuaca buruk di jalur pengiriman', 'Stok pabrik belum tersedia', 'Priority shipment tertunda'];
   const CANCEL_NOTES = ['Order dibatalkan oleh principal', 'Duplikasi PO', 'Perubahan alokasi stok'];
-  for (const [account, cfg] of Object.entries(ACCOUNTS)) {
-    const list = carried[account];
-    const utama = list.filter((p) => p.utama);
-    for (let i = 0; i < cfg.leadtime; i++) {
-      const p = rand() < 0.65 ? pick(utama) : pick(list);
-      const keluar = addDays(today, between(-365, 3));
-      const eta = addDays(keluar, between(7, 18)); // leadtime 1–3 minggu
-      let status;
-      if (eta > today) { const r = rand(); status = r < 0.7 ? 'On Process' : r < 0.92 ? 'Delayed' : 'Cancelled'; } // belum tiba
-      else status = rand() < cfg.onTime ? 'Delivered' : rand() < 0.65 ? 'Delayed' : 'Cancelled';
-      const monthly = p.base * cfg.scale * p.affinity;
-      const qtyOrder = Math.max(5, Math.round(monthly * (0.35 + rand() * 0.35))); // ±1/3–2/3 kebutuhan sebulan
-      lt.push({
-        brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account,
-        qtyOrder, tanggalKeluarPabrik: iso(keluar), eta: iso(eta), status,
-        notes: status === 'Delayed' ? pick(DELAY_NOTES) : status === 'Cancelled' ? pick(CANCEL_NOTES) : null,
-      });
-      if (status !== 'Delivered') disrupted.add(`${account}|${p.id}|${monthKey(eta)}`);
-    }
-  }
-  lt.sort((a, b) => a.eta.localeCompare(b.eta));
-  await LeadtimeDelivery.bulkCreate(lt);
-  const ltCount = (acc) => lt.filter((x) => x.account === acc).reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
-  console.log(`[4/6] Leadtime: ${lt.length} — ` + Object.keys(ACCOUNTS).map((a) =>
-    `${a} ${lt.filter((x) => x.account === a).length} (${Object.entries(ltCount(a)).map(([k, v]) => `${k} ${v}`).join(', ')})`).join('; '));
 
-  // ---------- Service Level & Forecast (bulanan, per akun) ----------
-  const sl = [];
+  // ---------- 1. Rencana penjualan per bulan (permintaan customer) + Forecast ----------
+  // total  = permintaan customer (karton) · target = yang siap dikirim (permintaan × tingkat pemenuhan normal channel)
+  // Bulan berjalan: hanya sampai hari ini (month-to-date)
+  const plan = {}; // `${acc}|${pid}|${YYYY-MM}`
   const fc = [];
-  for (const [account, cfg] of Object.entries(ACCOUNTS)) {
-    for (const p of carried[account]) {
-      const ids = { brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account };
+  for (const acc of accs) {
+    const cfg = ACCOUNTS[acc];
+    for (const p of carried[acc]) {
+      const ids = { brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc };
       MONTHS.forEach((m, idx) => {
-        const total = baseSales(account, p, m, idx);
-        let fill = cfg.fill[0] + rand() * (cfg.fill[1] - cfg.fill[0]);
-        // Pengiriman Delayed / Cancelled di bulan ini → order tidak terpenuhi, lose sales naik
-        if (disrupted.has(`${account}|${p.id}|${monthKey(m)}`)) fill -= 0.12 + rand() * 0.1;
-        const actual = Math.round(total * Math.max(0.5, fill));
-        sl.push({
-          ...ids, periodDate: iso(m), totalSales: total, actualSales: actual, loseSales: total - actual,
-          performance: Number(((actual / total) * 100).toFixed(2)),
-        });
-        // Forecast dalam KARTON per minggu (sedikit di atas permintaan); nilai Rp dihitung aplikasi pakai harga tahun itu
-        const weekly = (total * 1.03) / 4;
-        fc.push({
-          ...ids, periodDate: iso(m),
-          week1: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))), week2: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))),
-          week3: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))), week4: Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2))),
-        });
+        const fullTotal = baseSales(acc, p, m, idx);
+        const fill = cfg.fill[0] + rand() * (cfg.fill[1] - cfg.fill[0]);
+        const part = isCurrentMonth(m) ? today.getDate() / daysIn(m) : 1;
+        const total = Math.max(isCurrentMonth(m) ? 0 : 1, Math.round(fullTotal * part));
+        plan[`${acc}|${p.id}|${monthKey(m)}`] = { ...ids, m, total, target: Math.round(total * fill), shipped: 0 };
+        // Forecast (rencana, karton per minggu) — sedikit di atas permintaan sebulan penuh
+        const weekly = (fullTotal * 1.03) / 4;
+        const w = () => Math.max(0, Math.round(weekly * (0.9 + rand() * 0.2)));
+        fc.push({ ...ids, periodDate: iso(m), week1: w(), week2: w(), week3: w(), week4: w() });
       });
     }
   }
-  await ServiceLevelPerformance.bulkCreate(sl);
-  await Forecast.bulkCreate(fc);
-  console.log(`[5/6] Service Level & Forecast: ${sl.length} baris masing-masing (${MONTHS.length} bulan; ` + Object.keys(ACCOUNTS).map((a) => `${ACCOUNT_LABEL[a]} ${carried[a].length} produk`).join(', ') + ')');
+  // Jatah kirim hari ke-d dalam bulan (dibagi rata, totalnya pas = target)
+  const dayShare = (target, d, days) => Math.floor((d * target) / days) - Math.floor(((d - 1) * target) / days);
+  const monthDays = (m) => (isCurrentMonth(m) ? today.getDate() : daysIn(m));
+  const dailyNeed = (pid, day) => accs.reduce((sum, acc) => {
+    const pl = plan[`${acc}|${pid}|${monthKey(day)}`];
+    return sum + (pl ? pl.target / monthDays(day) : 0);
+  }, 0);
 
-  // ---------- Stock Distributor (stok gudang distributor → SAMA untuk Indomaret & Alfamart) ----------
-  // Stok dicatat PER BATCH (produk + expire date), sama seperti aturan di aplikasi:
-  //   - tiap kiriman Delivered 9 bulan terakhir = 1 batch, expire date = tanggal masuk (ETA) + 24 bulan
-  //   - sisa stok lama = batch tersendiri dengan expire date lebih dekat
-  //   - pakai prinsip FEFO: batch yang expire duluan sudah lebih banyak terjual,
-  //     jadi sisa stok paling banyak ada di batch terbaru
-  // Produk slow moving (6 bulan terakhir tidak dapat kiriman) → stok lama dengan expire date dekat.
-  const sd = [];
-  const nineMonthsAgo = addMonths(today, -9);
-  const sixMonthsAgo = addMonths(today, -6);
-  const stockInfo = products.map((p) => {
-    const sold = sl.filter((r) => r.productId === p.id);
-    const last3 = MONTHS.slice(-3).map((m) => sold.filter((r) => r.periodDate === iso(m)).reduce((s, r) => s + r.actualSales, 0));
-    const avgL3m = Math.round(last3.reduce((s, v) => s + v, 0) / 3);
-    const delivered = lt.filter((x) => x.productId === p.id && x.status === 'Delivered');
-    const lastIn = delivered.length ? new Date(delivered[delivered.length - 1].eta) : null;
-    return { p, avgL3m, delivered, lastIn };
-  });
-  // 8 produk paling lambat laku yang 6 bulan terakhir tidak dapat kiriman → stok lama, expire date dekat
-  const slowMoving = new Set(stockInfo
-    .filter((x) => !x.lastIn || x.lastIn < sixMonthsAgo)
-    .sort((a, b) => a.avgL3m - b.avgL3m)
-    .slice(0, 8)
-    .map((x) => x.p.id));
-
-  const priceOn = (p, date) => p.prices[date.getFullYear()] || p.harga;
-  for (const { p, avgL3m, delivered } of stockInfo) {
-    // Kiriman 9 bulan terakhir, digabung per tanggal masuk, terbaru dulu (maksimal 2 batch)
-    const byEta = {};
-    delivered.filter((x) => new Date(x.eta) >= nineMonthsAgo)
-      .forEach((x) => { byEta[x.eta] = (byEta[x.eta] || 0) + x.qtyOrder; });
-    const arrivals = Object.entries(byEta).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 2);
-
-    const batches = [];
-    arrivals.forEach(([eta, qty], i) => {
-      // FEFO: batch terbaru masih banyak sisanya, batch lebih lama sudah lebih banyak terjual
-      const take = Math.round(qty * (i === 0 ? 0.5 + rand() * 0.4 : 0.15 + rand() * 0.3));
-      if (take <= 0) return;
-      const received = new Date(`${eta}T12:00:00`);
-      batches.push({ received, expired: addMonths(received, 24), qty: take });
-    });
-    // Sisa stok lama: selalu ada kalau tidak ada kiriman baru, kadang ada kalau ada kiriman baru (jumlahnya kecil)
-    if (batches.length === 0 || rand() < 0.45) {
-      const expired = slowMoving.has(p.id) ? addDays(today, between(-15, 85)) : addMonths(today, between(6, 18));
-      const received = addMonths(expired, -24);
-      const qty = batches.length === 0
-        ? Math.max(5, Math.round(avgL3m * (0.6 + rand() * 0.9)))
-        : Math.max(1, Math.min(Math.round(avgL3m * (0.1 + rand() * 0.3)), ...batches.map((b) => b.qty))); // stok lama paling sedikit
-      batches.push({ received: received < today ? received : today, expired, qty });
-    }
-
-    for (const b of batches) {
-      const row = {
-        brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id,
-        stockQuantity: b.qty, avgL3m, totalValue: b.qty * priceOn(p, b.received),
-        periodDate: iso(b.received), expiredDate: iso(b.expired), lastUpdated: new Date(),
-      };
-      for (const account of Object.keys(ACCOUNTS)) sd.push({ ...row, account }); // salinan identik per akun
-    }
-  }
-  const nearExpiry = slowMoving.size;
-  await StockDistributor.bulkCreate(sd);
-  const batchCount = sd.length / Object.keys(ACCOUNTS).length;
-  console.log(`[6/6] Stock Distributor: ${batchCount} batch untuk ${products.length} produk (sama untuk semua channel), ${nearExpiry} produk slow moving dengan expire date dekat`);
-
-  // ---------- Order Tracking: lokasi + pengiriman inbound yang sedang jalan ----------
+  // ---------- 2. Lokasi & driver (dipakai pengiriman ber-driver 2 minggu terakhir) ----------
   // Alamat fiktif (contoh) di sekitar Klaten / Yogyakarta / Surakarta
   const LOCATIONS = [
     { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101' },
@@ -472,116 +398,371 @@ async function main() {
   const locs = await Location.bulkCreate(LOCATIONS);
   const factory = locs.find((l) => l.type === 'factory');
   const warehouse = locs.find((l) => l.type === 'warehouse');
-  const drivers = (await User.findAll({ where: { role: 'driver' }, order: [['id', 'ASC']] }));
+  const customerOf = Object.fromEntries(locs.filter((l) => l.type === 'customer').map((l) => [l.account, l]));
+  const drivers = await User.findAll({ where: { role: 'driver' }, order: [['id', 'ASC']] });
   const adminUser = await User.findOne({ where: { username: 'admin' } });
+  let driverTurn = 0;
+  const nextDriver = () => drivers[driverTurn++ % drivers.length];
 
-  // [tahap terakhir, status, driver ke-, hari ETA dari hari ini, catatan kendala]
-  const TRACKED = [
-    [1, 'On Process', 0, 3], [2, 'On Process', 0, 2], [3, 'On Process', 1, 1], [3, 'Delayed', 2, -1, 'Ban truk bocor di jalan tol, sedang diganti'],
-    [4, 'On Process', 1, 0], [5, 'On Process', 2, 0], [1, 'On Process', 2, 5],
-    [6, 'Delivered', 0, -2], [6, 'Delivered', 1, -4], [6, 'Delivered', 2, -6], [6, 'Delivered', 0, -9],
-  ];
-  const STEP_HOURS = [0, 20, 22, 30, 31, 32]; // jam setelah order dibuat untuk tiap tahap
-  const trackedRows = [];
-  const trackLogs = [];
-  let trackNo = 1;
-  for (const [step, status, dIdx, etaDays, issue] of TRACKED) {
-    const acc = Object.keys(ACCOUNTS)[trackNo % 4];
-    const p = carried[acc].filter((x) => x.utama)[trackNo % 5] || carried[acc][0];
-    const eta = addDays(today, etaDays);
-    // Pengiriman aktif: order dibuat beberapa jam lalu (cukup untuk tahap yang sudah dilewati)
-    const created = status === 'Delivered'
-      ? (() => { const c = addDays(eta, -2); c.setHours(8, 0, 0, 0); return c; })()
-      : new Date(Date.now() - (STEP_HOURS[step - 1] + 3) * 3600 * 1000);
-    const qtyOrder = 20 + (trackNo * 7) % 40;
-    const qtyLoaded = step >= 2 ? qtyOrder - (trackNo % 3 === 0 ? 2 : 0) : null;
-    const qtyReceived = step >= 5 ? qtyLoaded - (trackNo % 4 === 0 ? 1 : 0) : null;
-    const driver = drivers[dIdx % drivers.length];
-    const row = await LeadtimeDelivery.create({
-      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc,
-      qtyOrder, tanggalKeluarPabrik: iso(created), eta: iso(eta), status, notes: issue || null,
-      direction: 'inbound', originId: factory.id, destinationId: warehouse.id, driverId: driver.id,
-      trackingStep: step, shipmentNo: step >= 2 ? `SJ-${iso(created).replace(/-/g, '')}-${pad(trackNo)}` : null,
-      qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
-      stockApplied: status === 'Delivered', // stok demo sudah dihitung di Stock Distributor
-      receivedBy: status === 'Delivered' ? 'Pak Joko (Kepala Gudang)' : null,
-    });
-    trackedRows.push(row);
-    for (let st = 1; st <= step; st++) {
-      const at = new Date(created.getTime() + STEP_HOURS[st - 1] * 3600 * 1000);
-      if (at > new Date()) break;
-      const by = st === 1 ? adminUser : driver;
-      trackLogs.push({
-        leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
-        qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
-        note: st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton penyok saat bongkar`
-          : st === 6 ? `Diterima oleh: ${row.receivedBy}` : null,
-      });
-      if (issue && st === step) {
-        trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 2 * 3600 * 1000) });
-      }
-    }
-    trackNo++;
+  // ---------- 3. Stok awal (3 tahun lalu) ----------
+  const START = new Date(MONTHS[0]);
+  const state = new Map(); // productId → { p, batches: [{ received, expired, qty }], pending: [], lastOrder }
+  for (const p of products) {
+    const need = dailyNeed(p.id, START);
+    const qty = Math.max(10, Math.round(need * between(45, 70)));
+    const expired = addMonths(START, between(6, 18));
+    state.set(p.id, { p, batches: [{ received: addMonths(expired, -24), expired, qty }], pending: [], lastOrder: -99 });
+  }
+  const openingStock = new Map([...state].map(([id, s]) => [id, s.batches.reduce((a, b) => a + b.qty, 0)]));
+
+  // 8 produk paling lambat laku → 1 kiriman besar yang expire-nya jatuh 3–60 hari dari sekarang,
+  // sisanya belum habis terjual → muncul di "Expiring Stock" Dashboard
+  const slowIds = products.map((p) => ({ id: p.id, need: dailyNeed(p.id, addMonths(today, -12)) }))
+    .sort((a, b) => a.need - b.need).slice(0, 8).map((x) => x.id);
+  const forced = new Map(); // productId → { day, expired }
+  for (const id of slowIds) {
+    const expired = addDays(today, between(3, 60));
+    forced.set(id, { day: iso(addMonths(expired, -24)), expired });
   }
 
-  // Outbound: gudang → customer. Yang sudah dimuat (tahap ≥ 2) benar-benar mengurangi stok FEFO.
-  const { deductStockFEFO } = require('./modules/detail/detail.repository');
-  const customers = locs.filter((l) => l.type === 'customer');
-  // [tahap terakhir, status, driver ke-, hari ETA, customer ke-, catatan kendala]
-  const OUTBOUND = [
-    [1, 'On Process', 1, 1, 0], [2, 'On Process', 0, 0, 1], [3, 'On Process', 2, 0, 2],
-    [4, 'Delayed', 0, 0, 3, 'Antre bongkar, gudang customer penuh'], [6, 'Delivered', 1, -1, 0], [6, 'Delivered', 2, -3, 2],
-  ];
-  let outNo = 1;
-  for (const [step, status, dIdx, etaDays, cIdx, issue] of OUTBOUND) {
-    const cust = customers[cIdx % customers.length];
-    const acc = cust.account;
-    // produk yang stoknya cukup di gudang
-    const stockRows = await StockDistributor.findAll({ where: { account: 'indomaret' } });
-    const perProduct = {};
-    stockRows.forEach((r) => { perProduct[r.productId] = (perProduct[r.productId] || 0) + r.stockQuantity; });
-    const options = carried[acc].filter((p) => (perProduct[p.id] || 0) >= 20);
-    const p = options[(outNo * 3) % options.length];
-    const eta = addDays(today, etaDays);
-    const created = status === 'Delivered'
-      ? (() => { const c = addDays(eta, -1); c.setHours(8, 0, 0, 0); return c; })()
-      : new Date(Date.now() - (STEP_HOURS[step - 1] + 3) * 3600 * 1000);
-    const qtyOrder = Math.min(perProduct[p.id], 6 + (outNo * 5) % 15);
-    const qtyLoaded = step >= 2 ? qtyOrder : null;
-    const qtyReceived = step >= 5 ? qtyLoaded - (outNo % 3 === 0 ? 1 : 0) : null;
-    const driver = drivers[dIdx % drivers.length];
-    const used = step >= 2 ? await deductStockFEFO(p.id, qtyLoaded) : null;
-    const row = await LeadtimeDelivery.create({
-      brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc,
-      qtyOrder, tanggalKeluarPabrik: iso(created), eta: iso(eta), status, notes: issue || null,
-      direction: 'outbound', originId: warehouse.id, destinationId: cust.id, driverId: driver.id,
-      trackingStep: step, shipmentNo: step >= 2 ? `DO-${iso(created).replace(/-/g, '')}-${pad(outNo)}` : null,
-      qtyLoaded, qtyReceived, qtyDamaged: qtyReceived !== null ? qtyLoaded - qtyReceived : null,
-      stockApplied: !!used, stockBatches: used ? JSON.stringify(used) : null,
-      receivedBy: status === 'Delivered' ? cust.pic : null,
-    });
-    trackedRows.push(row);
-    for (let st = 1; st <= step; st++) {
-      const at = new Date(created.getTime() + STEP_HOURS[st - 1] * 3600 * 1000);
-      if (at > new Date()) break;
-      const by = st === 1 ? adminUser : driver;
-      trackLogs.push({
-        leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: at,
-        qty: st === 1 ? qtyOrder : st === 2 ? qtyLoaded : st === 5 ? qtyReceived : null,
-        note: st === 2 && used ? 'FEFO: ' + used.map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ')
-          : st === 5 && qtyLoaded !== qtyReceived ? `${qtyLoaded - qtyReceived} karton kurang saat dihitung customer`
-          : st === 6 ? `Diterima oleh: ${row.receivedBy}` : null,
+  // ---------- 4. Jalankan simulasi ----------
+  const ltRows = [];       // Leadtime (inbound & outbound)
+  const trackLogs = [];    // riwayat Order Tracking
+  const moves = [];        // Kartu Stok (balance dihitung di akhir)
+  const weekBucket = new Map(); // penjualan minggu ini per produk + channel
+  let ltId = 0;
+  let ship = 0;            // nomor urut surat jalan
+  const shipNo = (prefix, d) => `${prefix}-${iso(d).replace(/-/g, '')}-${pad(++ship)}`;
+  const trackedSince = addDays(today, -12);
+
+  // Ambil stok FEFO (expire paling dekat dulu). Hasil: [{ expiredDate, qty }]
+  const takeFEFO = (s, want) => {
+    const used = [];
+    s.batches.sort((a, b) => a.expired - b.expired);
+    for (const b of s.batches) {
+      if (want <= 0) break;
+      const t = Math.min(want, b.qty);
+      if (t <= 0) continue;
+      b.qty -= t; want -= t;
+      used.push({ expiredDate: iso(b.expired), qty: t });
+    }
+    s.batches = s.batches.filter((b) => b.qty > 0);
+    return used;
+  };
+  const addBatch = (s, day, qty) => {
+    const expired = addMonths(day, 24);
+    const same = s.batches.find((b) => iso(b.expired) === iso(expired));
+    if (same) same.qty += qty; else s.batches.push({ received: new Date(day), expired, qty });
+    return iso(expired);
+  };
+  const flushWeek = (day, final = false) => {
+    const at = clampNow(atHour(day, 17), 5);
+    const from = addDays(day, -((day.getDay() + 6) % 7));
+    for (const [key, w] of weekBucket) {
+      const [pid, acc] = key.split('|');
+      const top = Object.entries(w.batches).sort((a, b) => b[1] - a[1])[0];
+      moves.push({
+        productId: Number(pid), at, type: 'out', qty: w.qty, source: 'sales', expiredDate: top[0],
+        note: `Sales to ${ACCOUNT_LABEL[acc]} · ${fmtRange(from, day)}` + (Object.keys(w.batches).length > 1
+          ? ` · FEFO ${Object.entries(w.batches).map(([e, q]) => `${q} exp ${e.slice(0, 7)}`).join(', ')}` : ''),
+        username: 'system',
       });
-      if (issue && st === step) {
-        trackLogs.push({ leadtimeId: row.id, event: 'issue', step, label: 'Issue Reported', note: issue, userId: driver.id, username: driver.username, createdAt: new Date(at.getTime() + 3600 * 1000) });
+    }
+    weekBucket.clear();
+    if (final) return;
+  };
+  const mon = (d) => d.toLocaleDateString('en-GB', { month: 'short' });
+  const fmtRange = (a, b) => (a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)}–${b.getDate()} ${mon(b)}`);
+
+  // Pesan ke pabrik (Leadtime Inbound)
+  const placeOrder = (s, day, qty, forceDelivered = false) => {
+    const p = s.p;
+    const monthPlans = accs.map((acc) => plan[`${acc}|${p.id}|${monthKey(day)}`]).filter(Boolean);
+    const weight = monthPlans.reduce((a, x) => a + x.target, 0) || 1;
+    let r = rand() * weight;
+    const acc = (monthPlans.find((x) => (r -= x.target) <= 0) || monthPlans[0]).account;
+    const cfg = ACCOUNTS[acc];
+    const keluar = forceDelivered ? addDays(day, -between(9, 14)) : addDays(day, between(1, 3));
+    const eta = forceDelivered ? new Date(day) : addDays(keluar, between(7, 18));
+    let outcome = 'ontime';
+    if (!forceDelivered) {
+      if (rand() >= cfg.onTime) outcome = rand() < 0.65 ? 'late' : 'cancel';
+    }
+    const lateDays = outcome === 'late' ? between(4, 21) : 0;
+    const arrive = outcome === 'cancel' ? null : addDays(eta, lateDays);
+    const tracked = keluar >= trackedSince && rand() < 0.65; // ±2 minggu terakhir → sebagian besar ada driver & riwayat tracking
+    const damaged = tracked && arrive && rand() < 0.3 ? between(1, 2) : 0;
+    const id = ++ltId;
+    const row = {
+      id, brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc, direction: 'inbound',
+      qtyOrder: qty, tanggalKeluarPabrik: iso(keluar), eta: iso(eta), status: 'On Process', notes: null, stockApplied: false,
+      _arrive: arrive, _outcome: outcome, _late: lateDays, _tracked: tracked, _damaged: damaged, _orderDay: new Date(day),
+    };
+    ltRows.push(row);
+    s.pending.push({ row, arriveKey: arrive ? iso(arrive) : null, etaKey: iso(eta) });
+    s.lastOrder = day.getTime();
+    return row;
+  };
+
+  const dayCount = Math.round((today - START) / 86400000);
+  for (let i = 0; i <= dayCount; i++) {
+    const day = addDays(START, i);
+    const key = iso(day);
+    const m = new Date(day.getFullYear(), day.getMonth(), 1, 12);
+    const dom = day.getDate();
+    const isLastDay = i === dayCount;
+
+    for (const s of state.values()) {
+      const p = s.p;
+      // a. Kiriman kuat (produk slow moving)
+      const f = forced.get(p.id);
+      if (f && f.day === key) {
+        let need = 0;
+        for (let d = new Date(day); d < f.expired; d = addDays(d, 1)) need += dailyNeed(p.id, d < today ? d : addMonths(d, -12));
+        placeOrder(s, day, Math.max(20, Math.round(need * 1.12)), true);
+      }
+      // b. Barang datang dari pabrik
+      for (const pd of [...s.pending]) {
+        const row = pd.row;
+        if (pd.arriveKey === key) {
+          const qtyIn = row.qtyOrder - row._damaged;
+          const exp = addBatch(s, day, qtyIn);
+          row.stockApplied = true;
+          row._arrivedExp = exp;
+          if (row._tracked) row.shipmentNo = shipNo('SJ', new Date(`${row.tanggalKeluarPabrik}T12:00:00`));
+          moves.push({
+            productId: p.id, at: clampNow(atHour(day, 11), 30), type: 'in', qty: qtyIn, source: 'inbound', expiredDate: exp,
+            reference: row.shipmentNo || `Leadtime #${row.id}`, leadtimeId: row.id,
+            note: row._late ? `Arrived ${row._late} days late` : 'Inbound received at warehouse',
+            username: row._tracked ? '(driver)' : 'system', _row: row,
+          });
+          s.pending = s.pending.filter((x) => x !== pd);
+        } else if (!pd.arriveKey && pd.etaKey === key) {
+          s.pending = s.pending.filter((x) => x !== pd); // dibatalkan → tidak datang
+        }
+      }
+      // c. Batch kedaluwarsa → dibuang
+      for (const b of s.batches.filter((x) => x.expired < day && x.qty > 0)) {
+        moves.push({ productId: p.id, at: atHour(b.expired, 7), type: 'out', qty: b.qty, source: 'expired', expiredDate: iso(b.expired), note: 'Expired — written off', username: 'system' });
+        b.qty = 0;
+      }
+      s.batches = s.batches.filter((b) => b.qty > 0);
+
+      // d. Penjualan hari ini ke tiap channel (urutan channel bergilir supaya adil kalau stok kurang)
+      const order = accs.map((_, k) => accs[(k + i) % accs.length]);
+      for (const acc of order) {
+        const pl = plan[`${acc}|${p.id}|${monthKey(m)}`];
+        if (!pl) continue;
+        const want = dayShare(pl.target, dom, monthDays(m));
+        if (want <= 0) continue;
+        const used = takeFEFO(s, want);
+        const got = used.reduce((a, u) => a + u.qty, 0);
+        pl.shipped += got;
+        if (!got) continue;
+        // Sebagian pengiriman 5 hari terakhir dicatat sebagai Outbound ber-driver (Order Tracking)
+        const recent = (today - day) / 86400000 <= 4;
+        if (recent && got >= 4 && rand() < 0.045) {
+          const id = ++ltId;
+          const created = atHour(day, 7);
+          const loadedAt = atHour(day, 9);
+          if (loadedAt <= NOW) {
+            const no = shipNo('DO', day);
+            const row = {
+              id, brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc, direction: 'outbound',
+              qtyOrder: got, tanggalKeluarPabrik: iso(day), eta: iso(addDays(day, 1)), status: 'On Process', notes: null,
+              stockApplied: true, stockBatches: JSON.stringify(used), shipmentNo: no, qtyLoaded: got,
+              _outbound: true, _created: created, _loaded: loadedAt, _acc: acc,
+            };
+            ltRows.push(row);
+            for (const u of used) {
+              moves.push({ productId: p.id, at: loadedAt, type: 'out', qty: u.qty, source: 'outbound', expiredDate: u.expiredDate,
+                reference: no, leadtimeId: id, note: `Outbound to ${customerOf[acc].name}`, username: '(driver)', _row: row });
+            }
+            continue;
+          }
+          ltId--; // belum dimuat → tetap penjualan biasa
+        }
+        const bk = `${p.id}|${acc}`;
+        const w = weekBucket.get(bk) || { qty: 0, batches: {} };
+        w.qty += got;
+        for (const u of used) w.batches[u.expiredDate] = (w.batches[u.expiredDate] || 0) + u.qty;
+        weekBucket.set(bk, w);
+      }
+
+      // e. Stok tipis → pesan ke pabrik (titik pesan ulang ≈ kebutuhan 30 hari, karena kiriman bisa 1–3 minggu + telat)
+      const need = dailyNeed(p.id, day);
+      const stock = s.batches.reduce((a, b) => a + b.qty, 0);
+      const pipeline = s.pending.reduce((a, x) => a + x.row.qtyOrder, 0);
+      // produk slow moving: tetap pesan ulang seperti biasa, kecuali 30 hari menjelang kiriman besarnya
+      const forcedLater = f && key < f.day && new Date(`${f.day}T12:00:00`) - day < 30 * 86400000;
+      if (!isLastDay && !forcedLater && need > 0 && stock + pipeline < need * 30 && day.getTime() - s.lastOrder >= 5 * 86400000) {
+        placeOrder(s, day, Math.max(10, Math.round(need * between(35, 50))));
       }
     }
-    outNo++;
+    if (day.getDay() === 0 || isLastDay) flushWeek(day, isLastDay);
   }
 
-  await TrackingLog.bulkCreate(trackLogs.filter((l) => l.createdAt <= new Date()));
-  const nOut = trackedRows.filter((r) => r.direction === 'outbound').length;
-  console.log(`      Order Tracking: ${locs.length} lokasi, ${trackedRows.length - nOut} inbound + ${nOut} outbound ber-driver (${drivers.map((d) => d.username).join(', ')})`);
+  // ---------- 5. Status akhir Leadtime + Order Tracking ----------
+  const fmtDays = (n) => `${n} hari`;
+  for (const row of ltRows.filter((r) => r.direction === 'inbound')) {
+    const eta = new Date(`${row.eta}T12:00:00`);
+    const arrived = row.stockApplied;
+    if (row._outcome === 'cancel') row.status = eta <= today ? 'Cancelled' : 'On Process';
+    else if (row._outcome === 'late') row.status = arrived || eta < today ? 'Delayed' : 'On Process';
+    else row.status = arrived ? 'Delivered' : 'On Process';
+    if (row.status === 'Cancelled') row.notes = pick(CANCEL_NOTES);
+    if (row.status === 'Delayed') row.notes = `${pick(DELAY_NOTES)}${arrived ? ` · tiba terlambat ${fmtDays(row._late)}` : ' · belum tiba'}`;
+  }
+
+  // Pengiriman ber-driver (2 minggu terakhir): rute, driver, tahap, dan riwayatnya
+  for (const row of ltRows) {
+    if (row.direction === 'inbound' && row._tracked && row.status !== 'Cancelled') {
+      const driver = nextDriver();
+      const created = atHour(row._orderDay, 9);
+      const keluar = new Date(`${row.tanggalKeluarPabrik}T08:00:00`);
+      const arrive = row._arrive ? atHour(row._arrive, 9) : null;
+      const times = [created, keluar, new Date(keluar.getTime() + 2 * H), arrive, arrive && new Date(arrive.getTime() + H), arrive && new Date(arrive.getTime() + 1.75 * H)];
+      let step = 1;
+      for (let st = 2; st <= 6; st++) if (times[st - 1] && times[st - 1] <= NOW) step = st;
+      if (row.stockApplied) step = 6; else if (step >= 4) step = 3; // stok belum masuk → belum check out
+      Object.assign(row, {
+        originId: factory.id, destinationId: warehouse.id, driverId: driver.id, trackingStep: step,
+        shipmentNo: row.shipmentNo || (step >= 2 ? shipNo('SJ', keluar) : null),
+        qtyLoaded: step >= 2 ? row.qtyOrder : null,
+        qtyReceived: step >= 5 ? row.qtyOrder - row._damaged : null,
+        qtyDamaged: step >= 5 ? row._damaged : null,
+        receivedBy: step === 6 ? 'Pak Joko (Kepala Gudang)' : null,
+      });
+      for (let st = 1; st <= step; st++) {
+        const by = st === 1 ? adminUser : driver;
+        trackLogs.push({
+          leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username,
+          createdAt: clampNow(times[st - 1], 40 - st),
+          qty: st === 1 ? row.qtyOrder : st === 2 ? row.qtyLoaded : st === 5 ? row.qtyReceived : null,
+          note: st === 5 && row._damaged ? `${row._damaged} karton penyok saat bongkar` : st === 6 ? 'Diterima oleh: Pak Joko (Kepala Gudang)' : null,
+          ...(st === 4 ? { latitude: -7.6531, longitude: 110.6735, accuracy: between(8, 25) } : {}),
+        });
+      }
+      if (row.status === 'Delayed') {
+        const at = clampNow(new Date((row.stockApplied ? arrive : NOW).getTime() - 20 * H), 50);
+        trackLogs.push({ leadtimeId: row.id, event: 'issue', step: Math.min(step, 3), label: 'Issue Reported', note: row.notes.split(' · ')[0], userId: driver.id, username: driver.username, createdAt: at });
+        if (row.stockApplied) row.status = 'Delivered'; // sudah check out → selesai (catatan terlambat tetap ada)
+      }
+      // nama driver di Kartu Stok
+      for (const mv of moves.filter((x) => x._row === row)) { mv.username = driver.username; mv.reference = row.shipmentNo; }
+    }
+    if (row._outbound) {
+      const driver = nextDriver();
+      const cust = customerOf[row._acc];
+      const t = [row._created, row._loaded, new Date(row._loaded.getTime() + 1 * H), new Date(row._loaded.getTime() + 4 * H), new Date(row._loaded.getTime() + 4.5 * H), new Date(row._loaded.getTime() + 5 * H)];
+      let step = 2;
+      for (let st = 3; st <= 6; st++) if (t[st - 1] <= NOW) step = st;
+      const short = step >= 5 && rand() < 0.3 ? 1 : 0;
+      Object.assign(row, {
+        originId: warehouse.id, destinationId: cust.id, driverId: driver.id, trackingStep: step,
+        status: step === 6 ? 'Delivered' : 'On Process',
+        qtyReceived: step >= 5 ? row.qtyLoaded - short : null, qtyDamaged: step >= 5 ? short : null,
+        receivedBy: step === 6 ? cust.pic : null,
+      });
+      for (let st = 1; st <= step; st++) {
+        const by = st === 1 ? adminUser : driver;
+        trackLogs.push({
+          leadtimeId: row.id, event: 'step', step: st, label: stepLabel(st), userId: by.id, username: by.username, createdAt: clampNow(t[st - 1], 30 - st),
+          qty: st === 1 || st === 2 ? row.qtyOrder : st === 5 ? row.qtyReceived : null,
+          note: st === 2 ? 'FEFO: ' + JSON.parse(row.stockBatches).map((u) => `${u.qty} ctn exp ${u.expiredDate}`).join(', ')
+            : st === 5 && short ? '1 karton kurang saat dihitung customer' : st === 6 ? `Diterima oleh: ${cust.pic}` : null,
+          ...(st === 4 ? { latitude: -7.7, longitude: 110.4, accuracy: between(8, 25) } : {}),
+        });
+      }
+      for (const mv of moves.filter((x) => x._row === row)) mv.username = driver.username;
+    }
+  }
+
+  // Contoh kendala di jalan: 1 inbound yang sedang dalam perjalanan dilaporkan driver (status Delayed)
+  const onTheWay = ltRows.filter((r) => r.direction === 'inbound' && r.trackingStep === 3 && r.status === 'On Process').sort((a, b) => a.eta.localeCompare(b.eta))[0];
+  if (onTheWay) {
+    const driver = drivers.find((d) => d.id === onTheWay.driverId);
+    onTheWay.status = 'Delayed';
+    onTheWay.notes = 'Ban truk bocor di tol Solo–Kertosono, sedang diganti';
+    trackLogs.push({ leadtimeId: onTheWay.id, event: 'issue', step: 3, label: 'Issue Reported', note: onTheWay.notes, userId: driver.id, username: driver.username, createdAt: clampNow(new Date(NOW.getTime() - 2 * H), 70), latitude: -7.5361, longitude: 111.6553, accuracy: 18 });
+  }
+
+  // Outbound baru dibuat admin, belum dimuat (stok belum berkurang, hanya "dipesan")
+  for (const acc of ['indomaret', 'alfamart']) {
+    const s = [...state.values()].filter((x) => carried[acc].some((c) => c.id === x.p.id))
+      .sort((a, b) => b.batches.reduce((t, x) => t + x.qty, 0) - a.batches.reduce((t, x) => t + x.qty, 0))[acc === 'indomaret' ? 0 : 1];
+    const free = s.batches.reduce((t, x) => t + x.qty, 0);
+    const qty = Math.min(free, between(8, 20));
+    if (qty < 1) continue;
+    const id = ++ltId;
+    const created = clampNow(new Date(NOW.getTime() - between(1, 3) * H), 10);
+    const driver = nextDriver();
+    ltRows.push({
+      id, brandId: s.p.brandId, subBrandId: s.p.subBrandId, productId: s.p.id, account: acc, direction: 'outbound',
+      qtyOrder: qty, tanggalKeluarPabrik: iso(today), eta: iso(addDays(today, 1)), status: 'On Process', notes: null, stockApplied: false,
+      originId: warehouse.id, destinationId: customerOf[acc].id, driverId: driver.id, trackingStep: 1,
+    });
+    trackLogs.push({ leadtimeId: id, event: 'step', step: 1, label: stepLabel(1), userId: adminUser.id, username: adminUser.username, createdAt: created, qty });
+  }
+
+  await LeadtimeDelivery.bulkCreate(ltRows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')))));
+  await TrackingLog.bulkCreate(trackLogs.filter((l) => l.createdAt <= NOW));
+  const inb = ltRows.filter((r) => r.direction === 'inbound');
+  const cnt = (list) => list.reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
+  console.log(`[4/6] Leadtime inbound: ${inb.length} pesanan ke pabrik — ` + Object.entries(cnt(inb)).map(([k, v]) => `${k} ${v}`).join(', '));
+  console.log(`      Order Tracking: ${locs.length} lokasi, ${ltRows.filter((r) => r.driverId && r.direction === 'inbound').length} inbound + ${ltRows.filter((r) => r.direction === 'outbound').length} outbound ber-driver (${drivers.map((d) => d.username).join(', ')})`);
+
+  // ---------- 6. Service Level & Forecast (dari hasil simulasi) ----------
+  const sl = Object.values(plan).map((pl) => ({
+    brandId: pl.brandId, subBrandId: pl.subBrandId, productId: pl.productId, account: pl.account, periodDate: iso(pl.m),
+    totalSales: pl.total, actualSales: Math.min(pl.total, pl.shipped), loseSales: pl.total - Math.min(pl.total, pl.shipped),
+    performance: pl.total > 0 ? Number(((Math.min(pl.total, pl.shipped) / pl.total) * 100).toFixed(2)) : 0,
+  }));
+  await ServiceLevelPerformance.bulkCreate(sl);
+  await Forecast.bulkCreate(fc);
+  const sumT = sl.reduce((a, r) => a + r.totalSales, 0);
+  const sumA = sl.reduce((a, r) => a + r.actualSales, 0);
+  console.log(`[5/6] Service Level & Forecast: ${sl.length} baris (${MONTHS.length} bulan) · pemenuhan rata-rata ${((sumA / sumT) * 100).toFixed(1)}%, lose sales ${sumT - sumA} karton`);
+
+  // ---------- 7. Stock Distributor (sisa batch di akhir simulasi) + Kartu Stok ----------
+  const priceOn = (p, date) => p.prices[date.getFullYear()] || p.harga;
+  const sd = [];
+  for (const s of state.values()) {
+    const p = s.p;
+    const last3 = MONTHS.slice(-4, -1).map((m) => accs.reduce((a, acc) => a + (plan[`${acc}|${p.id}|${monthKey(m)}`]?.shipped || 0), 0));
+    const avgL3m = Math.round(last3.reduce((a, v) => a + v, 0) / 3);
+    for (const b of s.batches.filter((x) => x.qty > 0).sort((a, c) => a.expired - c.expired)) {
+      const row = {
+        brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id,
+        stockQuantity: b.qty, avgL3m, totalValue: b.qty * priceOn(p, b.received < START ? START : b.received),
+        periodDate: iso(b.received < START ? START : b.received), expiredDate: iso(b.expired), lastUpdated: new Date(),
+      };
+      for (const account of accs) sd.push({ ...row, account }); // salinan identik per channel
+    }
+  }
+  await StockDistributor.bulkCreate(sd);
+
+  // Saldo Kartu Stok: diputar ulang urut waktu, mulai dari stok awal
+  moves.forEach((mv, i) => { mv._seq = i; });
+  moves.sort((a, b) => a.at - b.at || a._seq - b._seq);
+  const running = new Map(openingStock);
+  const userIdOf = Object.fromEntries((await User.findAll()).map((u) => [u.username, u.id]));
+  const mvRows = moves.map((mv) => {
+    const bal = running.get(mv.productId) + (mv.type === 'in' ? mv.qty : -mv.qty);
+    running.set(mv.productId, bal);
+    return {
+      productId: mv.productId, expiredDate: mv.expiredDate || null, type: mv.type, qty: mv.qty, balance: bal, source: mv.source,
+      reference: mv.reference || null, leadtimeId: mv.leadtimeId || null, note: mv.note || null,
+      userId: userIdOf[mv.username] ?? null, username: mv.username === '(driver)' ? 'driver' : mv.username,
+      createdAt: mv.at, updatedAt: mv.at,
+    };
+  });
+  for (let k = 0; k < mvRows.length; k += 5000) await StockMovement.bulkCreate(mvRows.slice(k, k + 5000));
+  // Cek: saldo akhir Kartu Stok harus sama dengan Stock Distributor
+  const mismatch = [...state.values()].filter((s) => running.get(s.p.id) !== s.batches.reduce((a, b) => a + b.qty, 0)).length;
+  const expiredRows = moves.filter((x) => x.source === 'expired').length;
+  console.log(`[6/6] Stock Distributor: ${sd.length / accs.length} batch, ${slowIds.length} produk slow moving dengan expire dekat · Kartu Stok: ${mvRows.length} catatan (${expiredRows} batch kedaluwarsa dibuang)${mismatch ? ` · PERINGATAN: ${mismatch} produk tidak cocok` : ' · saldo cocok dengan stok ✓'}`);
+
 
   // ---------- Activity Log (contoh riwayat 14 hari terakhir, kalau fitur sudah dipasang) ----------
   if (ActivityLog) {
