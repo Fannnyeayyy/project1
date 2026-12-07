@@ -11,10 +11,12 @@ const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } 
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { fn, col, Op } = require('sequelize');
 const { getPriceForDate, applyYearPrice } = require('../../utils/productPrice.util');
-const { Location, TrackingLog } = require('../../models/tracking.model');
+const { Location } = require('../../models/tracking.model');
 const User = require('../../models/user.model');
-const { stepLabel } = require('../../utils/tracking.util');
 const StockMovement = require('../../models/stockMovement.model');
+const { DeliveryNote } = require('../../models/deliveryNote.model');
+// sj.service memakai repository ini juga → di-require saat dipakai (hindari require melingkar)
+const sjService = () => require('../tracking/sj.service');
 
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
 const includeSubBrand = { model: SubBrand, attributes: ['id', 'name'] };
@@ -29,14 +31,14 @@ const ALL_ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
 const STOCK_SOURCE = 'indomaret';
 
 // ── KARTU STOK: catat 1 perubahan stok. Dipanggil SETELAH stok berubah, supaya `balance` = sisa terbaru.
-//   ctx: { user, reference, leadtimeId, note, at }  (at = waktu kejadian, dipakai seed)
+//   ctx: { user, reference, leadtimeId, deliveryNoteId, note, at }  (at = waktu kejadian, dipakai seed)
 const recordMovement = async ({ productId, expiredDate = null, type, qty, source }, ctx = {}) => {
   const n = parseInt(qty) || 0;
   if (n <= 0) return;
   const balance = (await StockDistributor.sum('stockQuantity', { where: { productId, account: STOCK_SOURCE } })) || 0;
   await StockMovement.create({
     productId, expiredDate, type, qty: n, balance, source,
-    reference: ctx.reference || null, leadtimeId: ctx.leadtimeId || null,
+    reference: ctx.reference || null, leadtimeId: ctx.leadtimeId || null, deliveryNoteId: ctx.deliveryNoteId || null,
     note: ctx.note ? String(ctx.note).slice(0, 250) : null,
     userId: ctx.user?.id ?? null, username: ctx.user?.username ?? 'system',
     ...(ctx.at ? { createdAt: ctx.at, updatedAt: ctx.at } : {}),
@@ -94,6 +96,7 @@ const includeTracking = [
   { model: Location, as: 'origin', paranoid: false, attributes: ['id', 'name', 'type', 'address', 'city', 'pic', 'phone'] },
   { model: Location, as: 'destination', paranoid: false, attributes: ['id', 'name', 'type', 'address', 'city', 'pic', 'phone'] },
   { model: User, as: 'driver', attributes: ['id', 'username'] },
+  { model: DeliveryNote, as: 'deliveryNote', attributes: ['id', 'sjNo', 'trackingStep', 'status', 'vehiclePlate'] },
 ];
 
 const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
@@ -103,22 +106,15 @@ const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   if (account)    where.account    = account;
   // Tab Leadtime = barang masuk dari pabrik. Pengiriman ke customer (outbound) hanya di Order Tracking.
   where.direction = 'inbound';
-  return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['createdAt', 'DESC']] });
+  return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['tanggalKeluarPabrik', 'DESC'], ['id', 'DESC']] });
 };
 
-const logTracking = (leadtimeId, user, { photos, ...entry }) =>
-  TrackingLog.create({
-    leadtimeId, userId: user?.id ?? null, username: user?.username ?? null, ...entry,
-    photos: photos && photos.length ? JSON.stringify(photos) : null,
-  });
-
-// Kolom tracking yang boleh diisi admin lewat form Leadtime
+// Kolom tracking/surat jalan TIDAK diisi lewat form Leadtime — semuanya diatur di Order Tracking (Surat Jalan)
+const TRACKING_KEYS = ['originId', 'destinationId', 'driverId', 'trackingStep', 'qtyLoaded', 'qtyReceived', 'qtyDamaged', 'qtyShort',
+  'shipmentNo', 'stockApplied', 'stockBatches', 'receivedBy', 'deliveryNoteId', 'stopId', 'direction'];
 const cleanTracking = (data) => {
   const out = { ...data };
-  for (const k of ['originId', 'destinationId', 'driverId']) if (k in out) out[k] = out[k] ? parseInt(out[k]) : null;
-  // kolom ini hanya diubah lewat alur driver
-  delete out.trackingStep; delete out.qtyLoaded; delete out.qtyReceived; delete out.qtyDamaged;
-  delete out.shipmentNo; delete out.stockApplied; delete out.stockBatches; delete out.receivedBy;
+  for (const k of TRACKING_KEYS) delete out[k];
   return out;
 };
 
@@ -130,46 +126,57 @@ const applyStock = async (record, user = null) => {
   await record.update({ stockApplied: true });
   await recordMovement(
     { productId: record.productId, expiredDate: plus24Months(record.eta), type: 'in', qty, source: 'inbound' },
-    { user, leadtimeId: record.id, reference: record.shipmentNo || `Leadtime #${record.id}`,
-      note: record.trackingStep ? 'Inbound received at warehouse' : 'Leadtime set to Delivered' },
+    { user, leadtimeId: record.id, deliveryNoteId: record.deliveryNoteId, reference: record.shipmentNo || `Leadtime #${record.id}`,
+      note: record.deliveryNoteId ? 'Sell In received at warehouse' : 'Leadtime set to Delivered' },
   );
 };
 
+// Leadtime = pesanan Sell In per SKU. Status "On Process" → otomatis masuk Surat Jalan Sell In
+// (digabung per pabrik + tanggal keluar + ETA, maks. TRUCK_CAPACITY karton per truk).
 const createLeadtime = async (input, user) => {
   const data = cleanTracking(input);
-  // Pilih driver → pengiriman masuk Order Tracking: mulai dari tahap 1, status On Process
-  if (data.driverId) { data.trackingStep = 1; data.status = 'On Process'; }
   const record = await LeadtimeDelivery.create(data);
-  if (record.trackingStep) await logTracking(record.id, user, { event: 'step', step: 1, label: stepLabel(1), qty: record.qtyOrder });
+  if (record.status === 'On Process') await sjService().attachSellIn(record, user);
   if (record.status === 'Delivered') await applyStock(record, user);
   return record;
+};
+
+// SKU yang sudah ada di SJ yang berjalan (sudah diterima driver) tidak boleh diubah dari tab Leadtime
+const lockedBySJ = async (r) => {
+  if (!r.deliveryNoteId) return null;
+  const sj = await DeliveryNote.findByPk(r.deliveryNoteId);
+  return sj && sj.trackingStep >= 2 ? sj : null;
 };
 
 const updateLeadtime = async (id, input, user) => {
   const r = await LeadtimeDelivery.findByPk(id);
   if (!r) return null;
+  const locked = await lockedBySJ(r);
+  if (locked) {
+    // hanya catatan yang boleh diubah
+    await r.update({ notes: input.notes ?? r.notes });
+    if (['qtyOrder', 'eta', 'tanggalKeluarPabrik', 'status', 'productId'].some((k) => input[k] !== undefined && String(input[k]) !== String(r[k]))) {
+      throw new Error(`SKU ini sudah di surat jalan ${locked.sjNo} yang sedang berjalan — ubah lewat Order Tracking`);
+    }
+    return r;
+  }
   const data = cleanTracking(input);
   const wasBefore = r.status;
-  // Driver baru dipilih untuk pengiriman yang belum ada tracking-nya & belum selesai → mulai tahap 1
-  const startTracking = data.driverId && !r.trackingStep && !['Delivered', 'Cancelled'].includes(data.status);
-  if (startTracking) { data.trackingStep = 1; if (data.status !== 'Delayed') data.status = 'On Process'; }
-  const driverChanged = r.trackingStep && data.driverId && data.driverId !== r.driverId;
+  if (r.deliveryNoteId) await sjService().detachItem(r); // SJ belum diterima driver → susun ulang
   await r.update(data);
-
-  if (startTracking) await logTracking(r.id, user, { event: 'step', step: 1, label: stepLabel(1), qty: r.qtyOrder });
-  if (driverChanged) {
-    const d = await User.findByPk(data.driverId);
-    await logTracking(r.id, user, { event: 'admin', step: r.trackingStep, label: 'Driver Changed', note: d ? `Driver: ${d.username}` : null });
-  }
-  if (r.trackingStep && data.status && data.status !== wasBefore) {
-    if (data.status === 'Cancelled') await logTracking(r.id, user, { event: 'cancel', step: r.trackingStep, label: 'Cancelled', note: data.notes || null });
-    else if (data.status === 'Delivered') await logTracking(r.id, user, { event: 'admin', step: r.trackingStep, label: 'Marked Delivered by Admin' });
-  }
+  if (r.status === 'On Process') await sjService().attachSellIn(r, user);
   if (r.status === 'Delivered' && wasBefore !== 'Delivered') await applyStock(r, user);
   return r;
 };
 
-const deleteLeadtime = async (id) => LeadtimeDelivery.destroy({ where: { id } });
+const deleteLeadtime = async (id) => {
+  const r = await LeadtimeDelivery.findByPk(id);
+  if (!r) return 0;
+  const locked = await lockedBySJ(r);
+  if (locked) throw new Error(`SKU ini sudah di surat jalan ${locked.sjNo} yang sedang berjalan — batalkan lewat Order Tracking`);
+  if (r.deliveryNoteId) await sjService().detachItem(r);
+  return LeadtimeDelivery.destroy({ where: { id } });
+};
 
 // ── SERVICE LEVEL PERFORMANCE
 const findAllServiceLevel = async ({ brandId, subBrandId, periodDate, account } = {}) => {
@@ -349,7 +356,7 @@ const restoreStock = async (record, batches = [], user = null) => {
       stockQuantity: b.qty, expiredDate: b.expiredDate, avgL3m: 0,
     });
     await recordMovement({ productId: record.productId, expiredDate: b.expiredDate, type: 'in', qty: b.qty, source: 'cancel' },
-      { user, leadtimeId: record.id, reference: record.shipmentNo, note: 'Outbound cancelled, returned to warehouse' });
+      { user, leadtimeId: record.id, deliveryNoteId: record.deliveryNoteId, reference: record.shipmentNo, note: 'Sell Out cancelled, returned to warehouse' });
   }
 };
 
@@ -410,7 +417,7 @@ const updateForecast = async (id, data) => { const r = await Forecast.findByPk(i
 const deleteForecast = async (id) => Forecast.destroy({ where: { id } });
 
 module.exports = {
-  findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime, applyStock, logTracking, includeTracking,
+  findAllLeadtime, createLeadtime, updateLeadtime, deleteLeadtime, applyStock, includeTracking, getHarga, plus24Months,
   stockInfo, deductStockFEFO, restoreStock, recordMovement, getStockCard,
   findAllServiceLevel, getTotalSalesPerBrand, createServiceLevel, updateServiceLevel, deleteServiceLevel,
   findAllStockDistributor, createStockDistributor, updateStockDistributor, deleteStockDistributor,

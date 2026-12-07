@@ -2,9 +2,8 @@
  * tracking.model.js
  * Order Tracking:
  *   - Location     : master lokasi (Pabrik, Gudang Distributor, Customer) lengkap dengan alamat.
- *   - TrackingLog  : riwayat tiap pengiriman (tahap berganti, lapor kendala, dibatalkan) + waktu & siapa,
- *                    foto bukti, dan lokasi GPS driver.
- * Pengirimannya sendiri tetap tabel leadtime_deliveries (kolom tracking ada di detail.model.js).
+ *   - TrackingLog  : riwayat lama per SKU (sebelum ada Surat Jalan). Riwayat baru ada di DeliveryLog
+ *                    (models/deliveryNote.model.js) — tabel ini dipertahankan supaya database lama tetap terbaca.
  */
 const sequelize = require('../config/database');
 const { DataTypes } = require('sequelize');

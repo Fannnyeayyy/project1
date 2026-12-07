@@ -1,49 +1,66 @@
 /**
- * Driver.jsx
- * Halaman khusus role driver (dibuat untuk HP). Driver hanya melihat pengiriman yang ditugaskan admin.
- *   - My Tasks : pengiriman aktif dalam bentuk kartu ringkas (HP 1 kolom, laptop 3 kolom).
- *                Klik kartu → panel detail: alamat, telepon, Maps, timeline, dan satu tombol besar untuk maju:
- *                Loaded & Verified → On the Way → Arrived (Check In) → Unloading & Inspection → Completed (Check Out)
- *   - Report Issue : status jadi Delayed + catatan untuk admin (tetap bisa lanjut tahap berikutnya)
- *   - History  : pengiriman yang sudah selesai / dibatalkan
- * Foto (maks. 3) bisa dilampirkan di tiap tahap & lapor kendala. Check In menyimpan lokasi GPS,
- * Check Out wajib isi nama penerima. Daftar tugas refresh otomatis tiap 30 detik.
- * Driver tidak bisa membuka Dashboard, Detail, Master Table, User, maupun Activity Log.
+ * Driver.jsx — halaman driver (dibuat untuk HP). Datanya PER SURAT JALAN, bukan per SKU.
+ *   - "Waiting for you"  : SJ yang ditugaskan admin. Buka → cek semua SKU → Accept ("ini SJ saya").
+ *                          1 driver hanya bisa menjalankan 1 SJ dalam satu waktu.
+ *   - "In progress"      : tombol besar untuk tahap berikutnya:
+ *                          Load Goods (qty per SKU) → Verify SJ (bersama petugas) → Start Trip →
+ *                          Check In di tiap tujuan (GPS) → Unload & Inspect per SKU (diterima / kurang / rusak + penerima)
+ *   - Report Issue       : status Delayed + catatan + foto untuk admin (tetap bisa lanjut)
+ *   - History            : SJ yang sudah selesai / dibatalkan
+ * Daftar SJ refresh otomatis tiap 30 detik.
  */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight,
-  CheckCircle2, X, Navigation, ClipboardList, History as HistoryIcon,
+  LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight, CheckCircle2, X, Navigation,
+  ClipboardList, History as HistoryIcon, ClipboardCheck, Inbox,
 } from "lucide-react";
 import BrandMark from "../components/BrandMark";
 import StatusChip from "../components/detail/StatusChip";
 import Toast from "../components/Toast";
 import { clearSession } from "../utils/auth";
-import { getMyTasks, advanceStep, reportIssue } from "../services/trackingService";
-import { LAST_STEP, NEXT_ACTION, stepLabel, fullAddress } from "../constants/tracking";
+import { getMySJ, advanceStep, reportIssue } from "../services/trackingService";
+import {
+  LAST_STEP, STEPS, NEXT_ACTION, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDayShort,
+  currentStop, isLateSJ, etaChanged,
+} from "../constants/tracking";
 import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
 import PhotoPicker from "../components/tracking/PhotoPicker";
 import PhotoGallery from "../components/tracking/PhotoGallery";
 import { getGps } from "../utils/imageCompress";
 
-const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Flat tyre", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
 const mapsUrl = (loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(loc))}`;
+const inp = { border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", fontSize: 16, width: "100%", outline: "none", color: "#1e293b", background: "white" };
+const lbl = { fontSize: 12, fontWeight: 700, color: "#64748b", display: "block", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" };
+const numInp = { ...inp, padding: "8px 6px", fontSize: 15, textAlign: "center", width: 64 };
 
-// ── Asal / tujuan ───────────────────────────────────────────────────────────
-function Place({ label, loc, highlight }) {
+// ── Lembar bawah (form / detail) ─────────────────────────────────────────────
+function Sheet({ title, onClose, children, wide = false }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" style={{ background: "rgba(15,23,42,0.5)" }} onClick={onClose}>
+      <div className={`bg-white w-full ${wide ? "sm:max-w-xl" : "sm:max-w-md"} rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 sticky top-0 bg-white z-10" style={{ borderBottom: "1px solid #f1f5f9" }}>
+          <span className="text-base font-bold" style={{ color: "#1e293b" }}>{title}</span>
+          <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={20} /></button>
+        </div>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Place({ label, loc, highlight, extra }) {
   return (
     <div className="flex gap-3">
-      <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ background: highlight ? "#dbeafe" : "#f1f5f9" }}>
+      <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: highlight ? "#dbeafe" : "#f1f5f9" }}>
         <MapPin size={16} style={{ color: highlight ? "#2563eb" : "#64748b" }} />
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>{label}</p>
         <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{loc?.name || "—"}</p>
         <p className="text-xs" style={{ color: "#64748b" }}>{fullAddress(loc)}</p>
+        {extra}
         <div className="flex flex-wrap gap-3 mt-1">
           {loc?.phone && (
             <a href={`tel:${loc.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#2563eb" }}>
@@ -61,262 +78,300 @@ function Place({ label, loc, highlight }) {
   );
 }
 
-// ── Kartu ringkas (grid) — klik untuk membuka detail ───────────────────────
-function TaskCard({ task, onOpen, history = false }) {
-  const late = !history && task.eta < today();
-  const delayed = task.status === "Delayed";
+// ── Kartu ringkas 1 SJ (grid) ───────────────────────────────────────────────
+function SJCard({ sj, onOpen }) {
+  const t = sjTotals(sj);
+  const late = isLateSJ(sj);
+  const delayed = sj.status === "Delayed";
+  const stop = currentStop(sj) || sj.stops[sj.stops.length - 1];
+  const color = delayed ? "#ef4444" : sj.status === "Cancelled" ? "#94a3b8" : sj.status?.startsWith("Delivered") ? "#10b981" : "#2563eb";
   return (
-    <button onClick={() => onOpen(task)}
-      className="bg-white rounded-2xl p-4 text-left flex flex-col gap-3 transition-all hover:shadow-md active:scale-[0.99]"
-      style={{ border: `1px solid ${delayed ? "#fca5a5" : "#e2e8f0"}`, boxShadow: delayed ? "inset 4px 0 0 #ef4444" : "none" }}>
+    <button onClick={() => onOpen(sj)} className="bg-white rounded-2xl p-4 text-left flex flex-col gap-3 transition-all hover:shadow-md active:scale-[0.99]"
+      style={{ border: `1px solid ${delayed || late ? "#fca5a5" : sj.trackingStep === 1 ? "#93c5fd" : "#e2e8f0"}`, boxShadow: delayed || late ? "inset 4px 0 0 #ef4444" : "none" }}>
       <div className="flex items-center justify-between gap-2">
-        <DirectionTag direction={task.direction} />
-        <StatusChip value={task.status} />
+        <DirectionTag direction={sj.direction} />
+        <StatusChip value={sj.status} />
       </div>
-
-      {/* 1. Produk + qty */}
-      <div className="min-w-0">
-        <p className="text-sm font-bold leading-snug line-clamp-2" style={{ color: "#1e293b" }}>{task.product?.name}</p>
-        <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
-          <Package size={12} /> {task.qtyLoaded ?? task.qtyOrder} cartons
-        </p>
+      <div>
+        <p className="text-base font-bold" style={{ color: "#1e293b" }}>{sj.sjNo}</p>
+        <p className="text-xs flex items-center gap-1" style={{ color: "#64748b" }}><Package size={12} /> {t.skus} SKU · {t.ordered} cartons · {sj.vehiclePlate || "—"}</p>
       </div>
-
-      {/* 2. Rute */}
       <div className="flex items-center gap-1.5 text-xs min-w-0" style={{ color: "#475569" }}>
         <MapPin size={13} className="shrink-0" style={{ color: "#94a3b8" }} />
-        <span className="truncate">{task.origin?.name || "—"}</span>
+        <span className="truncate">{sj.origin?.name}</span>
         <ArrowRight size={12} className="shrink-0" style={{ color: "#94a3b8" }} />
-        <span className="truncate font-semibold">{task.destination?.name || "—"}</span>
+        <span className="truncate font-semibold">{stop?.destination?.name}</span>
+        {sj.stops.length > 1 && <span className="shrink-0 text-[10px] font-bold px-1.5 rounded" style={{ background: "#e0f2fe", color: "#0369a1" }}>{sj.stops.length} stops</span>}
       </div>
-
-      {/* 3. Progres + ETA */}
       <div className="mt-auto">
         <div className="flex gap-0.5 mb-1.5">
-          {Array.from({ length: LAST_STEP }, (_, i) => (
-            <div key={i} className="h-1.5 flex-1 rounded-full"
-              style={{ background: i < task.trackingStep ? (delayed ? "#ef4444" : task.status === "Cancelled" ? "#94a3b8" : task.status === "Delivered" ? "#10b981" : "#2563eb") : "#e2e8f0" }} />
-          ))}
+          {STEPS.map((s) => <div key={s.no} className="h-1.5 flex-1 rounded-full" style={{ background: s.no <= sj.trackingStep ? color : "#e2e8f0" }} />)}
         </div>
         <div className="flex items-center justify-between text-[11px]">
-          <span className="font-semibold" style={{ color: "#475569" }}>{stepLabel(task.trackingStep)}</span>
-          <span className="font-semibold" style={{ color: late ? "#ef4444" : "#94a3b8" }}>ETA {fmtDay(task.eta)}{late ? " · late" : ""}</span>
+          <span className="font-semibold" style={{ color: sj.trackingStep === 1 ? "#2563eb" : "#475569" }}>
+            {sj.trackingStep === 1 ? "Tap to check & accept" : sj.trackingStep >= LAST_STEP ? `Fulfillment ${fmtPct(t.pct)}` : stepLabel(sj.trackingStep)}
+          </span>
+          <span className="font-semibold" style={{ color: late ? "#ef4444" : "#94a3b8" }}>ETA {fmtDayShort(stop?.eta)}{late ? " · late" : ""}</span>
         </div>
       </div>
     </button>
   );
 }
 
-// ── Detail 1 pengiriman (panel) ─────────────────────────────────────────────
-function TaskDetail({ task, onClose, onNext, onIssue, history = false }) {
-  const next = task.trackingStep + 1;
-  const late = !history && task.eta < today();
-  const lastIssue = [...(task.logs || [])].reverse().find((l) => l.event === "issue");
-  // Tahap 3 ke atas → tujuan yang penting, sebelum itu → asal (tempat muat)
-  const atDestination = task.trackingStep >= 3;
+// Daftar SKU per tujuan (dipakai di detail)
+function ItemsList({ sj }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {sj.stops.map((s, i) => {
+        const items = sj.items.filter((x) => x.stopId === s.id);
+        return (
+          <div key={s.id} className="rounded-xl overflow-hidden" style={{ border: "1px solid #e2e8f0" }}>
+            <div className="px-3 py-2 flex items-center justify-between text-xs" style={{ background: "#f8fafc" }}>
+              <span className="font-bold" style={{ color: "#475569" }}>{sj.stops.length > 1 ? `Stop ${i + 1} · ` : ""}{s.destination?.name}</span>
+              <span className="font-semibold" style={{ color: s.status === "done" ? "#059669" : s.status === "arrived" ? "#2563eb" : "#94a3b8" }}>
+                {s.status === "done" ? "Done" : s.status === "arrived" ? "Arrived" : `ETA ${fmtDayShort(s.eta)}`}
+              </span>
+            </div>
+            {items.map((it) => (
+              <div key={it.id} className="px-3 py-2 flex items-center justify-between gap-2 text-sm" style={{ borderTop: "1px solid #f1f5f9" }}>
+                <span className="min-w-0 truncate" style={{ color: "#1e293b" }}>{it.product?.name}</span>
+                <span className="shrink-0 text-xs text-right" style={{ color: "#64748b" }}>
+                  <strong style={{ color: "#1e293b" }}>{it.qtyOrder}</strong> ctn
+                  {it.qtyLoaded != null && it.qtyLoaded !== it.qtyOrder && <span style={{ color: "#d97706" }}> · loaded {it.qtyLoaded}</span>}
+                  {it.qtyReceived != null && <span style={{ color: "#059669" }}> · rcv {it.qtyReceived}</span>}
+                  {it.qtyShort > 0 && <span style={{ color: "#d97706" }}> · short {it.qtyShort}</span>}
+                  {it.qtyDamaged > 0 && <span style={{ color: "#dc2626" }}> · dmg {it.qtyDamaged}</span>}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Detail 1 SJ ─────────────────────────────────────────────────────────────
+function SJDetail({ sj, onClose, onNext, onIssue, history }) {
+  const next = sj.trackingStep + 1;
+  const stop = currentStop(sj);
+  const t = sjTotals(sj);
+  const lastIssue = [...(sj.logs || [])].reverse().find((l) => l.event === "issue");
+  const action = next === 6 ? `Check In at ${stop?.destination?.name}` : next === 7 ? `Unload & Inspect at ${stop?.destination?.name}` : NEXT_ACTION[next];
 
   return (
-    <Sheet title={task.shipmentNo || `Order #${task.id}`} onClose={onClose} wide>
+    <Sheet title={sj.sjNo} onClose={onClose} wide>
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <DirectionTag direction={task.direction} />
-            <p className="text-base font-bold leading-snug mt-1" style={{ color: "#1e293b" }}>{task.product?.name}</p>
-            <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
-              <Package size={12} /> {task.qtyLoaded ?? task.qtyOrder} cartons
-              {task.qtyLoaded != null && task.qtyLoaded !== task.qtyOrder && <span>(ordered {task.qtyOrder})</span>}
-              <span>· {task.brand?.name}</span>
+          <div>
+            <DirectionTag direction={sj.direction} />
+            <p className="text-sm mt-1" style={{ color: "#475569" }}>
+              <strong style={{ color: "#1e293b" }}>{t.skus} SKU · {t.ordered} cartons</strong> · {sj.vehiclePlate || "no truck"} · departs {fmtDay(sj.departDate)}
             </p>
           </div>
-          <div className="flex flex-col items-end gap-1 shrink-0">
-            <StatusChip value={task.status} />
-            <span className="text-xs font-semibold" style={{ color: late ? "#ef4444" : "#64748b" }}>
-              ETA {fmtDay(task.eta)}{late ? " · late" : ""}
-            </span>
-          </div>
+          <StatusChip value={sj.status} />
         </div>
 
-        <StepProgress step={task.trackingStep} cancelled={task.status === "Cancelled"} />
+        <StepProgress step={sj.trackingStep} cancelled={sj.status === "Cancelled"} />
 
-        {task.status === "Delayed" && lastIssue && (
+        {sj.status === "Delayed" && lastIssue && (
           <div className="flex gap-2 p-3 rounded-xl text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
-            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-            <span><strong>Issue reported:</strong> {lastIssue.note}</span>
+            <AlertTriangle size={16} className="shrink-0 mt-0.5" /><span><strong>Issue reported:</strong> {lastIssue.note}</span>
           </div>
         )}
 
-        {/* Aksi — paling atas supaya cepat dijangkau */}
-        {!history && next <= LAST_STEP && (
+        {!history && next < LAST_STEP && (
           <div className="flex flex-col gap-2">
-            <button onClick={() => onNext(task)}
-              className="w-full py-3.5 rounded-xl text-base font-bold text-white flex items-center justify-center gap-2 active:scale-[0.99]"
-              style={{ background: next === LAST_STEP ? "#16a34a" : "#2563eb" }}>
-              {next === LAST_STEP ? <CheckCircle2 size={18} /> : <Truck size={18} />}
-              {NEXT_ACTION[next]}
+            <button onClick={() => onNext(sj)} className="w-full py-3.5 rounded-xl text-base font-bold text-white flex items-center justify-center gap-2 active:scale-[0.99]"
+              style={{ background: next === 2 ? "#16a34a" : "#2563eb" }}>
+              {next === 2 ? <ClipboardCheck size={18} /> : <Truck size={18} />} {action}
             </button>
-            <button onClick={() => onIssue(task)}
-              className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
-              style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
-              <AlertTriangle size={15} /> Report Issue
-            </button>
+            {sj.trackingStep >= 2 && (
+              <button onClick={() => onIssue(sj)} className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+                style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
+                <AlertTriangle size={15} /> Report Issue
+              </button>
+            )}
           </div>
         )}
 
         {/* Rute */}
         <div className="flex flex-col gap-3 p-3 rounded-xl" style={{ border: "1px solid #f1f5f9" }}>
-          <Place label="Pick up from" loc={task.origin} highlight={!history && !atDestination} />
-          <Place label="Deliver to" loc={task.destination} highlight={!history && atDestination} />
+          <Place label="Pick up from" loc={sj.origin} highlight={!history && sj.trackingStep < 5} />
+          {sj.stops.map((s, i) => (
+            <Place key={s.id} label={sj.stops.length > 1 ? `Stop ${i + 1}` : "Deliver to"} loc={s.destination}
+              highlight={!history && sj.trackingStep >= 5 && stop?.id === s.id}
+              extra={(
+                <p className="text-xs font-semibold" style={{ color: s.status === "done" ? "#059669" : "#64748b" }}>
+                  {s.status === "done" ? `Done · received by ${s.receivedBy}` : `ETA ${fmtDay(s.eta)}`}
+                  {etaChanged(s) && <span style={{ color: "#94a3b8" }}> (was {fmtDayShort(s.etaOriginal)})</span>}
+                </p>
+              )} />
+          ))}
         </div>
 
-        {/* Hasil pemeriksaan */}
-        {task.qtyReceived != null && (
-          <div className="grid grid-cols-2 gap-2">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest mb-2" style={{ color: "#64748b" }}>SKU in this SJ</p>
+          <ItemsList sj={sj} />
+        </div>
+
+        {sj.trackingStep >= LAST_STEP && (
+          <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl p-3" style={{ background: "#f0fdf4" }}>
-              <p className="text-[11px] font-bold uppercase" style={{ color: "#16a34a" }}>Received good</p>
-              <p className="text-lg font-bold" style={{ color: "#15803d" }}>{task.qtyReceived}</p>
+              <p className="text-[11px] font-bold uppercase" style={{ color: "#16a34a" }}>Fulfillment</p>
+              <p className="text-lg font-bold" style={{ color: "#15803d" }}>{fmtPct(t.pct)}</p>
             </div>
-            <div className="rounded-xl p-3" style={{ background: task.qtyDamaged ? "#fef2f2" : "#f8fafc" }}>
-              <p className="text-[11px] font-bold uppercase" style={{ color: task.qtyDamaged ? "#dc2626" : "#94a3b8" }}>Damaged / short</p>
-              <p className="text-lg font-bold" style={{ color: task.qtyDamaged ? "#b91c1c" : "#94a3b8" }}>{task.qtyDamaged ?? 0}</p>
+            <div className="rounded-xl p-3" style={{ background: t.short ? "#fff7ed" : "#f8fafc" }}>
+              <p className="text-[11px] font-bold uppercase" style={{ color: "#c2410c" }}>Short</p>
+              <p className="text-lg font-bold" style={{ color: "#c2410c" }}>{t.short}</p>
+            </div>
+            <div className="rounded-xl p-3" style={{ background: sj.penalty ? "#fef2f2" : "#f8fafc" }}>
+              <p className="text-[11px] font-bold uppercase" style={{ color: "#dc2626" }}>Penalty</p>
+              <p className="text-lg font-bold" style={{ color: "#dc2626" }}>{sj.penalty ? fmtRp(sj.penalty) : "—"}</p>
             </div>
           </div>
         )}
 
-        {task.receivedBy && (
-          <p className="text-sm" style={{ color: "#475569" }}>Received by <strong style={{ color: "#15803d" }}>{task.receivedBy}</strong></p>
-        )}
-
-        <PhotoGallery logs={task.logs} />
-
+        <PhotoGallery logs={sj.logs} />
         <div>
           <p className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: "#64748b" }}>Timeline</p>
-          <Timeline logs={task.logs} />
+          <Timeline logs={sj.logs} />
         </div>
       </div>
     </Sheet>
   );
 }
 
-// ── Lembar bawah (form tahap / lapor kendala) ──────────────────────────────
-function Sheet({ title, onClose, children, wide = false }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" style={{ background: "rgba(15,23,42,0.5)" }} onClick={onClose}>
-      <div className={`bg-white w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 sticky top-0 bg-white" style={{ borderBottom: "1px solid #f1f5f9" }}>
-          <span className="text-base font-bold" style={{ color: "#1e293b" }}>{title}</span>
-          <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={20} /></button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-const inp = { border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", fontSize: 16, width: "100%", outline: "none", color: "#1e293b" };
-const lbl = { fontSize: 12, fontWeight: 700, color: "#64748b", display: "block", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" };
-
-function StepForm({ task, onCancel, onDone }) {
-  const next = task.trackingStep + 1;
-  const loaded = task.qtyLoaded ?? task.qtyOrder;
-  const [shipmentNo, setShipmentNo] = useState("");
-  const [qtyLoaded, setQtyLoaded] = useState(String(task.qtyOrder));
-  const [qtyReceived, setQtyReceived] = useState(String(loaded));
+// ── Form tiap tahap ─────────────────────────────────────────────────────────
+function StepForm({ sj, onCancel, onDone }) {
+  const next = sj.trackingStep + 1;
+  const stop = currentStop(sj);
+  const stopItems = sj.items.filter((x) => x.stopId === stop?.id);
+  const [loaded, setLoaded] = useState(() => Object.fromEntries(sj.items.map((x) => [x.id, String(x.qtyLoaded ?? x.qtyOrder)])));
+  const [lost, setLost] = useState(() => Object.fromEntries(stopItems.map((x) => [x.id, { short: "0", damaged: "0" }])));
+  const [checkerName, setCheckerName] = useState("");
+  const [receivedBy, setReceivedBy] = useState("");
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState([]);
-  const [receivedBy, setReceivedBy] = useState("");
-  const [gps, setGps] = useState(next === 4 ? "loading" : null); // Check In: lokasi diambil otomatis
+  const [gps, setGps] = useState(next === 6 ? "loading" : null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (next !== 4) return;
+    if (next !== 6) return;
     getGps().then((g) => setGps(g || "none"));
   }, [next]);
 
-  const received = parseInt(qtyReceived);
-  const damaged = isNaN(received) ? 0 : Math.max(0, loaded - received);
+  const lossTotal = Object.values(lost).reduce((a, v) => a + (parseInt(v.short) || 0) + (parseInt(v.damaged) || 0), 0);
 
   const submit = async () => {
     setError("");
     const body = { step: next, note, photos };
-    if (next === 4 && gps && typeof gps === "object") Object.assign(body, gps);
-    if (next === LAST_STEP) {
+    if (next === 3) {
+      for (const x of sj.items) {
+        const q = parseInt(loaded[x.id]);
+        if (isNaN(q) || q < 0) return setError(`Fill in the loaded qty of ${x.product?.name}`);
+        if (q > x.qtyOrder) return setError(`${x.product?.name}: can't load more than the SJ (${x.qtyOrder})`);
+      }
+      body.items = sj.items.map((x) => ({ id: x.id, qtyLoaded: parseInt(loaded[x.id]) }));
+    }
+    if (next === 4) {
+      if (!checkerName.trim()) return setError("Fill in the name of the officer who checked with you");
+      body.checkerName = checkerName.trim();
+    }
+    if (next === 6 && gps && typeof gps === "object") Object.assign(body, gps);
+    if (next === 7) {
+      for (const x of stopItems) {
+        const sh = parseInt(lost[x.id].short) || 0;
+        const dm = parseInt(lost[x.id].damaged) || 0;
+        if (sh < 0 || dm < 0) return setError("Quantities can't be negative");
+        if (sh + dm > (x.qtyLoaded ?? x.qtyOrder)) return setError(`${x.product?.name}: short + damaged exceeds the loaded qty`);
+      }
       if (!receivedBy.trim()) return setError("Fill in the receiver's name");
+      if (lossTotal > 0 && !note.trim()) return setError("Some goods are short / damaged — add a note");
       body.receivedBy = receivedBy.trim();
-    }
-    if (next === 2) {
-      if (!shipmentNo.trim()) return setError("Fill in the delivery note (surat jalan) number");
-      const q = parseInt(qtyLoaded);
-      if (isNaN(q) || q < 1) return setError("Loaded quantity must be at least 1");
-      if (q > task.qtyOrder) return setError(`Loaded quantity can't exceed the order (${task.qtyOrder})`);
-      Object.assign(body, { shipmentNo: shipmentNo.trim(), qtyLoaded: q });
-    }
-    if (next === 5) {
-      if (isNaN(received) || received < 0) return setError("Fill in the quantity received in good condition");
-      if (received > loaded) return setError(`Can't exceed the loaded quantity (${loaded})`);
-      if (damaged > 0 && !note.trim()) return setError("Some goods are damaged / short — add a note");
-      body.qtyReceived = received;
+      body.items = stopItems.map((x) => ({ id: x.id, qtyShort: parseInt(lost[x.id].short) || 0, qtyDamaged: parseInt(lost[x.id].damaged) || 0 }));
     }
     setSaving(true);
-    const res = await advanceStep(task.id, body);
+    const res = await advanceStep(sj.id, body);
     setSaving(false);
     if (!res.success) return setError(res.message);
     onDone(res.message);
   };
 
+  const title = next === 6 ? `Check In — ${stop?.destination?.name}` : next === 7 ? `Unload & Inspect — ${stop?.destination?.name}` : NEXT_ACTION[next];
+
   return (
-    <Sheet title={stepLabel(next)} onClose={onCancel}>
+    <Sheet title={title} onClose={onCancel} wide={next === 3 || next === 4 || next === 7}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm" style={{ color: "#64748b" }}>
-          <strong style={{ color: "#1e293b" }}>{task.product?.name}</strong>
-          <br />Step {next} of {LAST_STEP}
-        </p>
+        <p className="text-sm" style={{ color: "#64748b" }}><strong style={{ color: "#1e293b" }}>{sj.sjNo}</strong> · step {next} of {LAST_STEP}</p>
 
         {next === 2 && (
           <>
-            <div>
-              <label style={lbl}>Delivery note no. (surat jalan)</label>
-              <input value={shipmentNo} onChange={(e) => setShipmentNo(e.target.value)} placeholder="e.g. SJ-20261203-01" style={inp} maxLength={50} autoFocus />
+            <div className="rounded-xl p-3 text-sm" style={{ background: "#eff6ff", color: "#1e40af" }}>
+              Check that this SJ is yours and the {sj.items.length} SKU below match the paper SJ you hold.
             </div>
-            <div>
-              <label style={lbl}>Cartons loaded</label>
-              <input type="number" inputMode="numeric" min="1" max={task.qtyOrder} value={qtyLoaded} onChange={(e) => setQtyLoaded(e.target.value)} style={inp} />
-              <span className="text-xs" style={{ color: "#94a3b8" }}>Ordered: {task.qtyOrder} cartons. Check the count matches the delivery note.</span>
-            </div>
-            {task.direction === "outbound" && (
-              <div className="rounded-xl p-3 text-sm" style={{ background: "#ecfeff", color: "#0e7490" }}>
-                These cartons are taken out of the warehouse stock, nearest expiry date first (FEFO).
-              </div>
-            )}
+            <ItemsList sj={sj} />
           </>
         )}
 
-        {next === 3 && <p className="text-sm" style={{ color: "#475569" }}>Leaving <strong>{task.origin?.name}</strong> for <strong>{task.destination?.name}</strong>.</p>}
-        {next === 4 && <p className="text-sm" style={{ color: "#475569" }}>Confirm you have arrived at <strong>{task.destination?.name}</strong>.</p>}
-
-        {next === 5 && (
-          <>
-            <div>
-              <label style={lbl}>{task.direction === "outbound" ? "Cartons accepted by customer" : "Cartons received in good condition"}</label>
-              <input type="number" inputMode="numeric" min="0" max={loaded} value={qtyReceived} onChange={(e) => setQtyReceived(e.target.value)} style={inp} autoFocus />
-              <span className="text-xs" style={{ color: "#94a3b8" }}>Loaded: {loaded} cartons</span>
+        {next === 3 && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span style={lbl}>Cartons loaded per SKU</span>
+              <button type="button" onClick={() => setLoaded(Object.fromEntries(sj.items.map((x) => [x.id, String(x.qtyOrder)])))}
+                className="text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: "#ecfdf5", color: "#047857" }}>All match SJ</button>
             </div>
-            <div className="rounded-xl p-3 flex justify-between items-center" style={{ background: damaged ? "#fef2f2" : "#f0fdf4" }}>
-              <span className="text-sm font-semibold" style={{ color: damaged ? "#b91c1c" : "#15803d" }}>Damaged / short</span>
-              <span className="text-xl font-bold" style={{ color: damaged ? "#b91c1c" : "#15803d" }}>{damaged}</span>
-            </div>
-          </>
-        )}
-
-        {next === 6 && (
-          <div className="rounded-xl p-3 text-sm" style={{ background: "#f0fdf4", color: "#15803d" }}>
-            {task.direction === "outbound"
-              ? <>Delivery to <strong>{task.destination?.name}</strong> is complete: <strong>{task.qtyReceived ?? loaded} cartons</strong> received by the customer.</>
-              : <>Finishing this delivery adds <strong>{task.qtyReceived ?? loaded} cartons</strong> to the warehouse stock.</>}
+            {sj.items.map((x) => {
+              const diff = parseInt(loaded[x.id]) !== x.qtyOrder;
+              return (
+                <div key={x.id} className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: diff ? "#fffbeb" : "#f8fafc", border: `1px solid ${diff ? "#fcd34d" : "#f1f5f9"}` }}>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm truncate" style={{ color: "#1e293b" }}>{x.product?.name}</p>
+                    <p className="text-[11px]" style={{ color: "#94a3b8" }}>SJ: {x.qtyOrder} ctn</p>
+                  </div>
+                  <input type="number" inputMode="numeric" min="0" max={x.qtyOrder} value={loaded[x.id]} onChange={(e) => setLoaded((l) => ({ ...l, [x.id]: e.target.value }))} style={numInp} />
+                </div>
+              );
+            })}
+            {sj.direction === "outbound" && <p className="text-xs" style={{ color: "#0e7490" }}>Stock leaves the warehouse when you start the trip (FEFO — nearest expiry first).</p>}
           </div>
         )}
 
         {next === 4 && (
+          <>
+            <div className="rounded-xl overflow-hidden" style={{ border: "1px solid #e2e8f0" }}>
+              <div className="px-3 py-2 text-xs font-bold flex justify-between" style={{ background: "#f8fafc", color: "#475569" }}>
+                <span>{sj.items.length} SKU</span><span>SJ / loaded</span>
+              </div>
+              {sj.items.map((x) => {
+                const diff = (x.qtyLoaded ?? x.qtyOrder) !== x.qtyOrder;
+                return (
+                  <div key={x.id} className="px-3 py-2 flex justify-between gap-2 text-sm" style={{ borderTop: "1px solid #f1f5f9", background: diff ? "#fffbeb" : "white" }}>
+                    <span className="truncate" style={{ color: "#1e293b" }}>{x.product?.name}</span>
+                    <span className="shrink-0 font-semibold" style={{ color: diff ? "#b45309" : "#059669" }}>{x.qtyOrder} / {x.qtyLoaded ?? x.qtyOrder}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-sm font-semibold" style={{ color: sj.items.some((x) => (x.qtyLoaded ?? x.qtyOrder) !== x.qtyOrder) ? "#b45309" : "#059669" }}>
+              {sj.items.some((x) => (x.qtyLoaded ?? x.qtyOrder) !== x.qtyOrder) ? "Some SKU differ from the SJ — they are recorded." : "All SKU match the SJ ✓"}
+            </p>
+            <div>
+              <label style={lbl}>Checked together with (officer name)</label>
+              <input value={checkerName} onChange={(e) => setCheckerName(e.target.value)} placeholder="e.g. Kepala Gudang" maxLength={100} style={inp} />
+            </div>
+          </>
+        )}
+
+        {next === 5 && (
+          <p className="text-sm" style={{ color: "#475569" }}>
+            {sj.trackingStep === 4 ? <>Leaving <strong>{sj.origin?.name}</strong>. </> : null}
+            {sj.direction === "outbound" && sj.trackingStep === 4 && <span style={{ color: "#0e7490" }}>The loaded cartons are taken out of the warehouse stock now. </span>}
+          </p>
+        )}
+
+        {next === 6 && (
           <div className="rounded-xl p-3 text-sm flex items-center gap-2"
             style={gps === "loading" ? { background: "#f1f5f9", color: "#64748b" } : gps === "none" ? { background: "#fffbeb", color: "#b45309" } : { background: "#eff6ff", color: "#1d4ed8" }}>
             <MapPin size={15} />
@@ -324,35 +379,64 @@ function StepForm({ task, onCancel, onDone }) {
           </div>
         )}
 
-        {next === LAST_STEP && (
-          <div>
-            <label style={lbl}>Receiver's name (required)</label>
-            <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} maxLength={100}
-              placeholder={task.destination?.pic ? `e.g. ${task.destination.pic}` : "Who received the goods?"} style={inp} />
+        {next === 7 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs" style={{ color: "#64748b" }}>Everything is counted as received. Only fill in what is <strong>short</strong> (missing — your responsibility) or <strong>damaged</strong> (broken — lose sales).</p>
+            {stopItems.map((x) => {
+              const l = lost[x.id];
+              const ld = x.qtyLoaded ?? x.qtyOrder;
+              const rc = ld - (parseInt(l.short) || 0) - (parseInt(l.damaged) || 0);
+              const bad = rc < ld;
+              return (
+                <div key={x.id} className="rounded-xl px-3 py-2 flex flex-col gap-2" style={{ background: bad ? "#fff7ed" : "#f8fafc", border: `1px solid ${bad ? "#fdba74" : "#f1f5f9"}` }}>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-sm truncate" style={{ color: "#1e293b" }}>{x.product?.name}</span>
+                    <span className="text-xs shrink-0" style={{ color: "#64748b" }}>loaded {ld}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <label className="flex items-center gap-1.5" style={{ color: "#c2410c" }}>Short
+                      <input type="number" inputMode="numeric" min="0" value={l.short} onChange={(e) => setLost((o) => ({ ...o, [x.id]: { ...o[x.id], short: e.target.value } }))} style={numInp} />
+                    </label>
+                    <label className="flex items-center gap-1.5" style={{ color: "#dc2626" }}>Damaged
+                      <input type="number" inputMode="numeric" min="0" value={l.damaged} onChange={(e) => setLost((o) => ({ ...o, [x.id]: { ...o[x.id], damaged: e.target.value } }))} style={numInp} />
+                    </label>
+                    <span className="ml-auto font-bold" style={{ color: bad ? "#c2410c" : "#059669" }}>= {rc} received</span>
+                  </div>
+                </div>
+              );
+            })}
+            <div>
+              <label style={lbl}>Receiver's name (required)</label>
+              <input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} maxLength={100}
+                placeholder={stop?.destination?.pic ? `e.g. ${stop.destination.pic}` : "Who received the goods?"} style={inp} />
+            </div>
+            {sj.stops.filter((s) => s.status !== "done").length > 1 && (
+              <p className="text-xs" style={{ color: "#2563eb" }}>After this, continue to the next stop.</p>
+            )}
           </div>
         )}
 
         <PhotoPicker value={photos} onChange={setPhotos}
-          label={next === 2 ? "Photo of loaded goods / delivery note" : next === 5 ? "Photo of goods (damaged ones too)" : next === LAST_STEP ? "Photo of signed delivery note" : "Photos (optional)"} />
+          label={next === 3 ? "Photo of loaded truck" : next === 4 ? "Photo of the signed SJ" : next === 7 ? "Photo of goods & signed SJ" : "Photos (optional)"} />
 
         <div>
-          <label style={lbl}>Note {next === 5 && damaged > 0 ? "(required)" : "(optional)"}</label>
+          <label style={lbl}>Note {next === 7 && lossTotal > 0 ? "(required)" : "(optional)"}</label>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500}
-            placeholder={next === 5 ? "e.g. 2 cartons dented" : "Anything the admin should know"} style={{ ...inp, resize: "vertical" }} />
+            placeholder={next === 7 ? "e.g. 2 cartons dented" : "Anything the admin should know"} style={{ ...inp, resize: "vertical" }} />
         </div>
 
         {error && <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
 
         <button onClick={submit} disabled={saving || gps === "loading"} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50"
-          style={{ background: next === LAST_STEP ? "#16a34a" : "#2563eb" }}>
-          {saving ? "Saving..." : `Confirm: ${NEXT_ACTION[next]}`}
+          style={{ background: next === 2 ? "#16a34a" : "#2563eb" }}>
+          {saving ? "Saving..." : next === 2 ? "Yes, this is my SJ — Accept" : `Confirm: ${title}`}
         </button>
       </div>
     </Sheet>
   );
 }
 
-function IssueForm({ task, onCancel, onDone }) {
+function IssueForm({ sj, onCancel, onDone }) {
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
@@ -361,8 +445,8 @@ function IssueForm({ task, onCancel, onDone }) {
   const submit = async () => {
     if (!note.trim()) return setError("Describe the issue");
     setSaving(true);
-    const gps = await getGps(5000); // lokasi kejadian (kalau diizinkan)
-    const res = await reportIssue(task.id, { note: note.trim(), photos, ...(gps || {}) });
+    const gps = await getGps(5000);
+    const res = await reportIssue(sj.id, { note: note.trim(), photos, ...(gps || {}) });
     setSaving(false);
     if (!res.success) return setError(res.message);
     onDone(res.message);
@@ -372,7 +456,7 @@ function IssueForm({ task, onCancel, onDone }) {
     <Sheet title="Report Issue" onClose={onCancel}>
       <div className="flex flex-col gap-4">
         <p className="text-sm" style={{ color: "#64748b" }}>
-          The shipment becomes <strong style={{ color: "#ef4444" }}>Delayed</strong> and the admin sees your note. You can still continue the next steps.
+          {sj.sjNo} becomes <strong style={{ color: "#ef4444" }}>Delayed</strong> and the admin sees your note. You can still continue the next steps.
         </p>
         <div className="flex flex-wrap gap-2">
           {ISSUE_PRESETS.map((p) => (
@@ -392,47 +476,61 @@ function IssueForm({ task, onCancel, onDone }) {
   );
 }
 
+// Kelompok kartu SJ (Waiting for you / In progress / History)
+function Section({ icon, title, hint, list, onOpen }) {
+  const Icon = icon;
+  if (!list.length) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: "#1e293b" }}><Icon size={15} /> {title} <span style={{ color: "#94a3b8" }}>({list.length})</span></h2>
+        {hint && <p className="text-xs" style={{ color: "#64748b" }}>{hint}</p>}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {list.map((x) => <SJCard key={x.id} sj={x} onOpen={onOpen} />)}
+      </div>
+    </section>
+  );
+}
+
 // ── Halaman ─────────────────────────────────────────────────────────────────
 export default function Driver() {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const [tab, setTab] = useState("active");
-  const [tasks, setTasks] = useState([]);
+  const [active, setActive] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [stepTask, setStepTask] = useState(null);
-  const [issueTask, setIssueTask] = useState(null);
-  const [openId, setOpenId] = useState(null); // detail pengiriman yang sedang dibuka
+  const [stepSJ, setStepSJ] = useState(null);
+  const [issueSJ, setIssueSJ] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const [toast, setToast] = useState(null);
 
-  // silent = refresh otomatis di belakang (tanpa ikon loading & tanpa pesan error)
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
-    const [a, h] = await Promise.all([getMyTasks("active"), getMyTasks("history")]);
-    if (a.success) setTasks(a.data);
+    const [a, h] = await Promise.all([getMySJ("active"), getMySJ("history")]);
+    if (a.success) setActive(a.data);
     if (h.success) setHistory(h.data);
     if (!a.success && !silent) setToast({ message: a.message, type: "error" });
     if (!silent) setLoading(false);
   };
   useEffect(() => {
     load();
-    // Tugas baru dari admin muncul sendiri: refresh tiap 30 detik (hanya saat halaman sedang dibuka)
     const timer = setInterval(() => { if (!document.hidden) load(true); }, 30000);
     return () => clearInterval(timer);
   }, []);
 
   const done = (message) => {
-    setStepTask(null);
-    setIssueTask(null);
+    setStepSJ(null); setIssueSJ(null);
     setToast({ message, type: "success" });
     load();
   };
 
   const logout = () => { clearSession(); navigate("/login"); };
-  const list = tab === "active" ? tasks : history;
-  // Ambil dari data terbaru, jadi setelah update tahap isi panel ikut berubah (selesai → pindah ke History)
-  const openTask = tasks.find((t) => t.id === openId) || history.find((t) => t.id === openId);
-  const openIsHistory = !!openTask && !tasks.some((t) => t.id === openId);
+  const waiting = active.filter((x) => x.trackingStep === 1);
+  const running = active.filter((x) => x.trackingStep > 1);
+  const openSJ = active.find((t) => t.id === openId) || history.find((t) => t.id === openId);
+  const openIsHistory = !!openSJ && !active.some((t) => t.id === openId);
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: "#f1f5f9" }}>
@@ -450,12 +548,12 @@ export default function Driver() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6 flex flex-col gap-4">
+      <main className="flex-1 w-full max-w-6xl mx-auto p-4 sm:p-6 flex flex-col gap-5">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold" style={{ color: "#1e293b" }}>Hi, {user.name || user.username || "Driver"}</h1>
             <p className="text-xs" style={{ color: "#64748b" }}>
-              {tasks.length ? `${tasks.length} active ${tasks.length === 1 ? "delivery" : "deliveries"}` : "No active deliveries"}
+              {running.length ? `1 surat jalan in progress` : "No surat jalan in progress"}{waiting.length ? ` · ${waiting.length} waiting for you` : ""}
             </p>
           </div>
           <button onClick={() => load()} disabled={loading} className="p-2.5 rounded-xl bg-white disabled:opacity-50" style={{ border: "1px solid #e2e8f0", color: "#475569" }} title="Refresh">
@@ -465,44 +563,42 @@ export default function Driver() {
 
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white w-full sm:max-w-sm" style={{ border: "1px solid #e2e8f0" }}>
           {[
-            { key: "active", label: "My Tasks", icon: ClipboardList, n: tasks.length },
+            { key: "active", label: "My SJ", icon: ClipboardList, n: active.length },
             { key: "history", label: "History", icon: HistoryIcon, n: history.length },
           ].map(({ key, label, icon, n }) => {
             const Icon = icon;
             return (
-            <button key={key} onClick={() => setTab(key)} className="py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5"
-              style={tab === key ? { background: "#2563eb", color: "white" } : { color: "#64748b" }}>
-              <Icon size={15} /> {label} <span className="text-xs opacity-80">({n})</span>
-            </button>
+              <button key={key} onClick={() => setTab(key)} className="py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5"
+                style={tab === key ? { background: "#2563eb", color: "white" } : { color: "#64748b" }}>
+                <Icon size={15} /> {label} <span className="text-xs opacity-80">({n})</span>
+              </button>
             );
           })}
         </div>
 
-        {!loading && list.length === 0 && (
+        {tab === "active" && (
+          <>
+            <Section icon={Truck} title="In progress" list={running} onOpen={(x) => setOpenId(x.id)} />
+            <Section icon={Inbox} title="Waiting for you" hint="Open a surat jalan, check its SKU, then accept it. You can run one SJ at a time." list={waiting} onOpen={(x) => setOpenId(x.id)} />
+          </>
+        )}
+        {tab === "history" && <Section icon={HistoryIcon} title="Finished & cancelled" list={history} onOpen={(x) => setOpenId(x.id)} />}
+
+        {!loading && (tab === "active" ? active : history).length === 0 && (
           <div className="bg-white rounded-2xl p-10 text-center" style={{ border: "1px solid #e2e8f0" }}>
             <div className="w-14 h-14 rounded-2xl mx-auto mb-3 flex items-center justify-center" style={{ background: "#eff6ff" }}>
               <Truck size={26} style={{ color: "#2563eb" }} />
             </div>
-            <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{tab === "active" ? "No deliveries assigned" : "No finished deliveries yet"}</p>
-            <p className="text-xs mt-1" style={{ color: "#94a3b8" }}>{tab === "active" ? "New tasks from the admin will appear here." : "Completed and cancelled deliveries appear here."}</p>
+            <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{tab === "active" ? "No surat jalan for you" : "No finished surat jalan yet"}</p>
+            <p className="text-xs mt-1" style={{ color: "#94a3b8" }}>{tab === "active" ? "New surat jalan from the admin will appear here." : "Completed and cancelled SJ appear here."}</p>
           </div>
         )}
-
-        {/* HP 1 kolom · tablet 2 kolom · laptop 3 kolom */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {list.map((t) => (
-            <TaskCard key={t.id} task={t} history={tab === "history"} onOpen={(x) => setOpenId(x.id)} />
-          ))}
-        </div>
       </main>
 
-      {openTask && (
-        <TaskDetail task={openTask} history={openIsHistory} onClose={() => setOpenId(null)} onNext={setStepTask} onIssue={setIssueTask} />
-      )}
-
-      {stepTask && <StepForm task={stepTask} onCancel={() => setStepTask(null)} onDone={done} />}
-      {issueTask && <IssueForm task={issueTask} onCancel={() => setIssueTask(null)} onDone={done} />}
-      <Toast isOpen={!!toast} message={toast?.message} type={toast?.type} onClose={() => setToast(null)} duration={3000} />
+      {openSJ && <SJDetail sj={openSJ} history={openIsHistory} onClose={() => setOpenId(null)} onNext={setStepSJ} onIssue={setIssueSJ} />}
+      {stepSJ && <StepForm sj={stepSJ} onCancel={() => setStepSJ(null)} onDone={done} />}
+      {issueSJ && <IssueForm sj={issueSJ} onCancel={() => setIssueSJ(null)} onDone={done} />}
+      <Toast isOpen={!!toast} message={toast?.message} type={toast?.type} onClose={() => setToast(null)} duration={3500} />
     </div>
   );
 }

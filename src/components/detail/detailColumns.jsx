@@ -118,21 +118,27 @@ export const DETAIL_COLUMNS = {
     {
       key: "status",
       label: "Status",
-      // Pengiriman ber-driver: tampilkan juga tahap tracking & nama driver
+      // SKU di surat jalan: tampilkan juga tahap SJ & driver
       render: (v, r) => (
         <div className="flex flex-col items-start gap-1">
           <StatusChip value={v} />
-          {r.trackingStep && (
+          {r.deliveryNote && (
             <span className="text-[11px] whitespace-nowrap" style={{ color: "#64748b" }} data-export-skip>
-              {r.trackingStep}/{LAST_STEP} · {stepLabel(r.trackingStep)}
+              {r.deliveryNote.trackingStep}/{LAST_STEP} · {stepLabel(r.deliveryNote.trackingStep)}
               {r.driver?.username && <span style={{ color: "#94a3b8" }}> · {r.driver.username}</span>}
-              {" · "}
-              <Link to="/order-tracking" state={{ openId: r.id }} onClick={(e) => e.stopPropagation()}
-                className="font-semibold hover:underline" style={{ color: "#2563eb" }}>Track →</Link>
             </span>
           )}
         </div>
       ),
+    },
+    {
+      key: "sjNo",
+      label: "Surat Jalan",
+      // No. SJ → klik untuk buka di Order Tracking
+      render: (_, r) => (r.deliveryNote ? (
+        <Link to="/order-tracking" state={{ openId: r.deliveryNote.id }} onClick={(e) => e.stopPropagation()}
+          className="font-semibold hover:underline whitespace-nowrap" style={{ color: "#2563eb" }}>{r.deliveryNote.sjNo}</Link>
+      ) : "—"),
     },
     { key: "notes", label: "Notes", render: (v) => v ?? "—" },
   ],
@@ -248,4 +254,4 @@ export const DETAIL_COLUMNS = {
     },
     { key: "periodDate", sortable: true, label: "Date", render: (v) => fmtMonth(v) },
   ],
-};
+};  

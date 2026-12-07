@@ -1,36 +1,41 @@
 /**
  * tracking.util.js
- * Tahapan Order Tracking + migrasi kecil supaya database lama otomatis punya kolom baru.
+ * Tahapan Surat Jalan (SJ) + migrasi kecil supaya database lama otomatis punya kolom baru.
  *
- * Alur (sesuai flowchart distribusi & delivery driver):
- *   1 Order Created          → admin membuat pengiriman & memilih driver   (status On Process)
- *   2 Loaded & Verified      → driver isi no. surat jalan & qty dimuat
- *   3 On the Way             → driver berangkat
- *   4 Arrived (Check In)     → driver sampai di tujuan
- *   5 Unloading & Inspection → bongkar, isi qty baik & qty rusak/kurang
- *   6 Completed (Check Out)  → selesai, status Delivered, stok gudang bertambah (qty baik)
- *   Report Issue → status Delayed (driver tetap bisa lanjut ke tahap berikutnya)
+ * Alur 1 SJ (1 truk, 1 driver, banyak SKU):
+ *   1 SJ Created            → Sell In: otomatis dari Leadtime · Sell Out: dibuat admin. Admin memilih driver.
+ *   2 Accepted by Driver    → driver memeriksa isi SJ lalu menerima ("ini SJ saya"). 1 driver = 1 SJ aktif.
+ *   3 Loaded                → driver isi qty dimuat per SKU
+ *   4 SJ Verified           → barang di truk dicocokkan dengan SJ bersama petugas gudang
+ *   5 On The Way            → Sell Out: stok gudang berkurang FEFO per SKU
+ *   6 Arrived (Check In)    → per tujuan (multi-drop: tiap stop), lokasi GPS disimpan
+ *   7 Unloading & Inspection→ per SKU: diterima baik, kurang (tanggung jawab driver), rusak (Lose Sales) + nama penerima
+ *                              masih ada tujuan lain → kembali ke 5 (On The Way ke stop berikutnya)
+ *   8 Completed             → Delivered / Delivered - Short. Sell In: stok gudang bertambah sebesar qty baik
+ *   Report Issue → status Delayed (driver tetap bisa lanjut)
  *
- * Arah pengiriman:
- *   inbound  : Pabrik → Gudang Distributor. Stok bertambah saat tahap 6 (qty diterima baik).
- *   outbound : Gudang Distributor → Customer. Stok berkurang FEFO saat tahap 2 (qty dimuat).
- *              Dibatalkan setelah dimuat → stok dikembalikan ke batch asalnya.
+ * direction: inbound = Sell In (Pabrik → Gudang) · outbound = Sell Out (Gudang → Customer)
  */
 const STEPS = [
-  { no: 1, key: 'created',   label: 'Order Created' },
-  { no: 2, key: 'loaded',    label: 'Loaded & Verified' },
-  { no: 3, key: 'on_the_way', label: 'On the Way' },
-  { no: 4, key: 'arrived',   label: 'Arrived (Check In)' },
-  { no: 5, key: 'inspected', label: 'Unloading & Inspection' },
-  { no: 6, key: 'done',      label: 'Completed (Check Out)' },
+  { no: 1, key: 'created',   label: 'SJ Created' },
+  { no: 2, key: 'accepted',  label: 'Accepted by Driver' },
+  { no: 3, key: 'loaded',    label: 'Loaded' },
+  { no: 4, key: 'verified',  label: 'SJ Verified' },
+  { no: 5, key: 'on_the_way', label: 'On The Way' },
+  { no: 6, key: 'arrived',   label: 'Arrived (Check In)' },
+  { no: 7, key: 'inspected', label: 'Unloading & Inspection' },
+  { no: 8, key: 'done',      label: 'Completed' },
 ];
 const LAST_STEP = STEPS.length;
 const stepLabel = (no) => STEPS.find((s) => s.no === Number(no))?.label || `Step ${no}`;
 
+const TRUCK_CAPACITY = 1200; // karton per truk (Sell In otomatis dipecah jadi SJ baru kalau lebih)
+const ACTIVE_SJ_STATUS = ['On Process', 'Delayed'];
+
 const LOCATION_TYPES = ['factory', 'warehouse', 'customer'];
 const DIRECTIONS = {
-  inbound:  { origin: 'factory',   destination: 'warehouse', label: 'Inbound' },
-  outbound: { origin: 'warehouse', destination: 'customer',  label: 'Outbound' },
+  inbound:  { origin: 'factory',   destination: 'warehouse', label: 'Sell In' },
+  outbound: { origin: 'warehouse', destination: 'customer',  label: 'Sell Out' },
 };
 const ACTIVE_STATUS = ['On Process', 'Delayed'];
 
@@ -52,6 +57,12 @@ const ensureTrackingColumns = async (sequelize) => {
       stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       stockBatches:  { type: DataTypes.TEXT, allowNull: true },
       receivedBy:    { type: DataTypes.STRING, allowNull: true },
+      deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },
+      stopId:         { type: DataTypes.INTEGER, allowNull: true },
+      qtyShort:       { type: DataTypes.INTEGER, allowNull: true },
+    },
+    stock_movements: {
+      deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },
     },
     tracking_logs: {
       photos:    { type: DataTypes.TEXT, allowNull: true },
@@ -71,4 +82,4 @@ const ensureTrackingColumns = async (sequelize) => {
   }
 };
 
-module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ensureTrackingColumns };
+module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, TRUCK_CAPACITY, ensureTrackingColumns };

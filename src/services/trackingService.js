@@ -1,6 +1,6 @@
 /**
  * trackingService.js
- * Order Tracking: master lokasi, daftar driver, detail tracking, dan API halaman driver.
+ * Order Tracking: master lokasi, Surat Jalan (admin/staff), dan API halaman driver.
  */
 import api from "./api";
 
@@ -19,15 +19,16 @@ export const tambahLocation = (d) => call(async () => (await api.post("/location
 export const editLocation   = (id, d) => call(async () => (await api.put(`/location/${id}`, d)).data);
 export const hapusLocation  = (id) => call(async () => (await api.delete(`/location/${id}`)).data);
 
-// ── ADMIN / STAFF ───────────────────────────────────────────────────────────
-export const getDrivers       = () => call(async () => (await api.get("/tracking/drivers")).data);
+// ── SURAT JALAN: ADMIN / STAFF ─────────────────────────────────────────────
+export const getDrivers        = () => call(async () => (await api.get("/tracking/drivers")).data);
 export const getTrackingDetail = (id) => call(async () => (await api.get(`/tracking/${id}`)).data);
-export const getShipments     = (params) => call(async () => (await api.get("/tracking", { params })).data);
-export const createShipment   = (d) => call(async () => (await api.post("/tracking", d)).data);
-export const cancelShipment   = (id, note) => call(async () => (await api.post(`/tracking/${id}/cancel`, { note })).data);
-export const getStockInfo     = (productId) => call(async () => (await api.get(`/tracking/stock/${productId}`)).data);
+export const getShipments      = (params) => call(async () => (await api.get("/tracking", { params })).data);
+export const createShipment    = (d) => call(async () => (await api.post("/tracking", d)).data);        // SJ Sell Out
+export const assignDriver      = (id, d) => call(async () => (await api.put(`/tracking/${id}/assign`, d)).data); // { driverId, vehiclePlate }
+export const cancelShipment    = (id, note) => call(async () => (await api.post(`/tracking/${id}/cancel`, { note })).data);
+export const getStockInfo      = (productId) => call(async () => (await api.get(`/tracking/stock/${productId}`)).data);
 
-// ── DRIVER ──────────────────────────────────────────────────────────────────
-export const getMyTasks   = (scope = "active") => call(async () => (await api.get("/driver/tasks", { params: { scope } })).data);
-export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/tasks/${id}/step`, body)).data);
-export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/tasks/${id}/issue`, body)).data); // { note, photos, latitude, longitude }
+// ── SURAT JALAN: DRIVER ─────────────────────────────────────────────────────
+export const getMySJ      = (scope = "active") => call(async () => (await api.get("/driver/sj", { params: { scope } })).data);
+export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/step`, body)).data);
+export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/issue`, body)).data); // { note, photos, latitude, longitude }

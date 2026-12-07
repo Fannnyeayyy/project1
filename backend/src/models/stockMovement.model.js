@@ -23,7 +23,8 @@ const StockMovement = sequelize.define('stock_movement', {
   balance:     { type: DataTypes.INTEGER, allowNull: false },   // total stok produk setelah perubahan
   source:      { type: DataTypes.STRING, allowNull: false },
   reference:   { type: DataTypes.STRING, allowNull: true },     // no. surat jalan / DO
-  leadtimeId:  { type: DataTypes.INTEGER, allowNull: true },    // pengiriman terkait (Order Tracking)
+  leadtimeId:  { type: DataTypes.INTEGER, allowNull: true },    // item SKU terkait (leadtime)
+  deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true }, // surat jalan terkait (Order Tracking)
   note:        { type: DataTypes.STRING, allowNull: true },
   userId:      { type: DataTypes.INTEGER, allowNull: true },
   username:    { type: DataTypes.STRING, allowNull: true },

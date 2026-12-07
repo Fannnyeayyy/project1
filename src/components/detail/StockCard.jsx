@@ -1,7 +1,7 @@
 /**
  * StockCard.jsx — KARTU STOK
  * Riwayat keluar-masuk 1 produk: tanggal, keterangan, masuk, keluar, sisa, oleh siapa.
- * Dicatat otomatis dari Inbound, Outbound (FEFO per batch), pembatalan, dan input admin di Stock Distributor.
+ * Dicatat otomatis dari Sell In, Sell Out (FEFO per batch), pembatalan, dan input admin di Stock Distributor.
  * Klik no. surat jalan → buka detail pengiriman di Order Tracking.
  */
 import { useEffect, useState } from "react";
@@ -11,9 +11,9 @@ import { getStockCard } from "../../services/detailService";
 import { exportToExcel } from "../../utils/exportExcel";
 
 const SOURCE_LABEL = {
-  inbound: "Inbound received",
-  outbound: "Outbound loaded (FEFO)",
-  cancel: "Outbound cancelled — returned",
+  inbound: "Sell In received",
+  outbound: "Sell Out departed (FEFO)",
+  cancel: "Sell Out cancelled — returned",
   manual_add: "Added manually",
   manual_edit: "Quantity edited",
   manual_delete: "Batch deleted",
@@ -160,8 +160,8 @@ export default function StockCard({ product, onClose }) {
                           {SOURCE_LABEL[m.source] || m.source}
                         </span>
                         <span className="text-xs" style={{ color: "#64748b" }}>
-                          {m.reference && (m.leadtimeId ? (
-                            <button onClick={() => navigate("/order-tracking", { state: { openId: m.leadtimeId } })}
+                          {m.reference && (m.deliveryNoteId ? (
+                            <button onClick={() => navigate("/order-tracking", { state: { openId: m.deliveryNoteId } })}
                               className="font-semibold hover:underline" style={{ color: "#2563eb" }}>{m.reference}</button>
                           ) : <span className="font-semibold">{m.reference}</span>)}
                           {m.reference && (m.note || m.expiredDate) ? " · " : ""}

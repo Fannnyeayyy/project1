@@ -4,7 +4,7 @@
  *   1. Stok yang sudah / hampir kedaluwarsa (≤ 30 hari)     → Stock Distributor
  *   2. Produk berstatus Lower (penjualan turun > 33% YoY)   → Product Performance
  *   3. Pengiriman bermasalah                                 → Order Tracking / Leadtime Delivery
- *        - pengiriman ber-driver (inbound & outbound) yang Delayed atau sudah lewat ETA tapi belum selesai
+ *        - surat jalan (Sell In & Sell Out) yang Delayed atau sudah lewat ETA tapi belum selesai
  *        - leadtime tanpa driver yang Delayed dalam 60 hari terakhir
  * Klik salah satu baris untuk membuka tab terkait di halaman Key Account.
  *
@@ -15,7 +15,7 @@ import { useNavigate } from "react-router";
 import { AlertTriangle, CalendarClock, TrendingDown, Truck, CheckCircle2, ChevronRight } from "lucide-react";
 import { getStockDistributor, getProductPerformance } from "../../services/detailService";
 import { getShipments } from "../../services/trackingService";
-import { DIRECTION, LAST_STEP, stepLabel } from "../../constants/tracking";
+import { DIRECTION, LAST_STEP, stepLabel, currentStop } from "../../constants/tracking";
 import { CHANNELS, ACCOUNT_LABEL, ACCOUNT_PATH } from "../../constants/accounts";
 
 const EXPIRY_DAYS = 30;      // stok dianggap perlu perhatian kalau expire ≤ 30 hari lagi
@@ -83,6 +83,8 @@ function Section({ icon, color, bg, title, subtitle, count, items, emptyText, on
   );
 }
 
+const isoDaysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 export default function NeedsAttention({ leadtimes = [], loading = false }) {
   const navigate = useNavigate();
   const [stock, setStock] = useState([]);
@@ -96,7 +98,7 @@ export default function NeedsAttention({ leadtimes = [], loading = false }) {
       // Stock Distributor sama untuk semua channel → cukup ambil satu; Product Performance per channel
       const [sd, ot, ...pp] = await Promise.all([
         getStockDistributor({ account: "indomaret" }),
-        getShipments(), // pengiriman ber-driver (Order Tracking)
+        getShipments({ from: isoDaysAgo(60) }), // surat jalan 60 hari terakhir (Order Tracking)
         ...CHANNELS.map((c) => getProductPerformance({ account: c.key })),
       ]);
       if (!alive) return;
@@ -151,22 +153,23 @@ export default function NeedsAttention({ leadtimes = [], loading = false }) {
   //   b. leadtime lama tanpa driver: Delayed dengan ETA 60 hari terakhir / ke depan
   const delayed = useMemo(() => {
     const tracked = shipments
-      .filter((r) => r.status === "On Process" || r.status === "Delayed")
-      .map((r) => ({ r, days: daysFromToday(r.eta) }))
-      .filter((x) => x.r.status === "Delayed" || (x.days !== null && x.days < 0))
-      .map(({ r, days }) => ({
+      .filter((n) => n.status === "On Process" || n.status === "Delayed")
+      .map((n) => ({ n, stop: currentStop(n) }))
+      .map(({ n, stop }) => ({ n, stop, days: daysFromToday(stop?.eta) }))
+      .filter((x) => x.n.status === "Delayed" || (x.days !== null && x.days < 0))
+      .map(({ n, stop, days }) => ({
         days,
-        key: `ot-${r.id}`,
-        title: productName(r),
-        meta: `${DIRECTION[r.direction]?.arrow || ""} ${r.destination?.name || "—"} · ${r.driver?.username || "no driver"} · ${r.trackingStep}/${LAST_STEP} ${stepLabel(r.trackingStep)}`
-          + (r.status === "Delayed" && r.notes ? ` · ${r.notes}` : ""),
-        tag: days < 0 ? `${-days} day${days < -1 ? "s" : ""} late` : r.status === "Delayed" ? "Issue reported" : "Due today",
+        key: `sj-${n.id}`,
+        title: `${n.sjNo} · ${(n.items || []).length} SKU`,
+        meta: `${DIRECTION[n.direction]?.arrow || ""} ${stop?.destination?.name || "—"}${n.stops?.length > 1 ? ` (+${n.stops.length - 1} stops)` : ""} · ${n.driver?.username || "no driver"} · ${n.trackingStep}/${LAST_STEP} ${stepLabel(n.trackingStep)}`
+          + (n.status === "Delayed" && n.notes ? ` · ${n.notes}` : ""),
+        tag: days < 0 ? `${-days} day${days < -1 ? "s" : ""} late` : n.status === "Delayed" ? "Issue reported" : "Due today",
         tagBg: days < 0 ? "#fee2e2" : "#fef3c7",
         tagColor: days < 0 ? "#dc2626" : "#b45309",
-        onClick: () => navigate("/order-tracking", { state: { openId: r.id } }),
+        onClick: () => navigate("/order-tracking", { state: { openId: n.id } }),
       }));
     const manual = leadtimes
-      .filter((r) => !r.trackingStep && r.status === "Delayed")
+      .filter((r) => !r.deliveryNote && r.status === "Delayed")
       .map((r) => ({ r, days: daysFromToday(r.eta) }))
       .filter((x) => x.days !== null && x.days >= -DELAY_WINDOW)
       .map(({ r, days }) => ({
@@ -224,7 +227,7 @@ export default function NeedsAttention({ leadtimes = [], loading = false }) {
             icon={Truck} color="#ef4444" bg="#fee2e2"
             title="Shipment Problems" subtitle="Delayed, or past ETA and not finished"
             count={delayed.length} items={delayed} emptyText="No shipment problems"
-            onViewAll={() => (delayed[0]?.key.startsWith("ot-") ? navigate("/order-tracking") : open("indomaret", "leadtime"))}
+            onViewAll={() => (delayed[0]?.key.startsWith("sj-") ? navigate("/order-tracking") : open("indomaret", "leadtime"))}
           />
         </div>
       )}

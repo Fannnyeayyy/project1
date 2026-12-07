@@ -27,7 +27,7 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   notes:      { type: DataTypes.TEXT, allowNull: true },
   account:    accountField,
   // ── Order Tracking (lihat models/tracking.model.js & utils/tracking.util.js)
-  direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' }, // inbound: pabrik → gudang · outbound: gudang → customer
+  direction:     { type: DataTypes.STRING, allowNull: false, defaultValue: 'inbound' }, // inbound = Sell In (pabrik → gudang) · outbound = Sell Out (gudang → customer)
   originId:      { type: DataTypes.INTEGER, allowNull: true },  // lokasi asal (tabel locations)
   destinationId: { type: DataTypes.INTEGER, allowNull: true },  // lokasi tujuan
   driverId:      { type: DataTypes.INTEGER, allowNull: true },  // user role driver
@@ -35,10 +35,14 @@ const LeadtimeDelivery = sequelize.define('leadtime_delivery', {
   shipmentNo:    { type: DataTypes.STRING, allowNull: true },   // no. surat jalan
   qtyLoaded:     { type: DataTypes.INTEGER, allowNull: true },  // qty dimuat (tahap 2)
   qtyReceived:   { type: DataTypes.INTEGER, allowNull: true },  // qty diterima baik (tahap 5)
-  qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },  // qty rusak / kurang (tahap 5)
+  qtyDamaged:    { type: DataTypes.INTEGER, allowNull: true },  // qty rusak / pecah → Lose Sales
   stockApplied:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // stok sudah ditambah (inbound) / dikurangi (outbound)?
   stockBatches:  { type: DataTypes.TEXT, allowNull: true },
-  receivedBy:    { type: DataTypes.STRING, allowNull: true },   // nama penerima saat Check Out (bukti serah terima)     // outbound: batch yang dikurangi (JSON), untuk dikembalikan kalau batal
+  receivedBy:    { type: DataTypes.STRING, allowNull: true },   // nama penerima saat Check Out (bukti serah terima)
+  // ── Surat Jalan: 1 baris leadtime = 1 SKU di dalam SJ (lihat models/deliveryNote.model.js)
+  deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },  // SJ tempat SKU ini dikirim
+  stopId:         { type: DataTypes.INTEGER, allowNull: true },  // tujuan (stop) SKU ini di SJ
+  qtyShort:       { type: DataTypes.INTEGER, allowNull: true },  // qty kurang saat sampai → tanggung jawab driver     // outbound: batch yang dikurangi (JSON), untuk dikembalikan kalau batal
 }, defaultOptions);
 
 // ── SERVICE LEVEL PERFORMANCE

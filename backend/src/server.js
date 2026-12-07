@@ -13,6 +13,7 @@ require('./models/master-table.model');
 require('./models/detail.model');
 require('./models/tracking.model');
 require('./models/stockMovement.model'); // Kartu Stok
+require('./models/deliveryNote.model'); // Surat Jalan
 const { ensureTrackingColumns } = require('./utils/tracking.util');
 
 const PORT = process.env.PORT || 3000;
@@ -43,8 +44,8 @@ ensureTrackingColumns(sequelize).then(() => sequelize.sync({ alter: false })).th
     console.log(`  GET/POST /api/detail/forecast`);
     console.log(`\n[ORDER TRACKING]`);
     console.log(`  GET/POST /api/location`);
-    console.log(`  GET      /api/tracking/drivers · /api/tracking/:id`);
-    console.log(`  GET      /api/driver/tasks · POST /api/driver/tasks/:id/step · /issue`);
+    console.log(`  GET/POST /api/tracking (Surat Jalan) · PUT /:id/assign · POST /:id/cancel`);
+    console.log(`  GET      /api/driver/sj · POST /api/driver/sj/:id/step · /issue`);
   });
 }).catch(err => {
   console.error('[ERROR] Database sync failed:', err);

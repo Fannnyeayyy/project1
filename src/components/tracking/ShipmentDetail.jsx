@@ -1,101 +1,178 @@
 /**
- * ShipmentDetail.jsx
- * Panel detail 1 pengiriman di halaman Order Tracking: tahap, rute + alamat, qty, batch FEFO, galeri foto, dan riwayat.
- * Admin bisa membatalkan pengiriman yang belum selesai (outbound yang sudah dimuat → stok dikembalikan).
+ * ShipmentDetail.jsx — panel detail 1 SURAT JALAN di halaman Order Tracking.
+ * Isi: tahap, driver & truk, tiap tujuan (ETA, status, penerima) beserta SEMUA SKU-nya (qty SJ, dimuat, diterima,
+ * kurang, rusak, % pemenuhan), kerugian & denda, batch FEFO, foto, dan riwayat.
+ * Admin: pilih/ganti driver (sebelum SJ diterima) dan batalkan SJ.
  */
 import { useEffect, useState } from "react";
-import { X, MapPin, Phone, AlertTriangle, Ban } from "lucide-react";
+import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, Clock } from "lucide-react";
 import StatusChip from "../detail/StatusChip";
 import { StepProgress, Timeline, DirectionTag } from "./TrackingTimeline";
 import PhotoGallery from "./PhotoGallery";
-import { getTrackingDetail, cancelShipment } from "../../services/trackingService";
-import { LAST_STEP, stepLabel, fullAddress } from "../../constants/tracking";
+import { getTrackingDetail, cancelShipment, assignDriver, getDrivers } from "../../services/trackingService";
+import {
+  LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isActiveSJ, isLateSJ, etaChanged,
+} from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
 
-const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const th = "px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-right";
+const td = "px-3 py-2 text-sm text-right";
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-function Place({ label, loc }) {
+function StopBlock({ stop, items, direction, index, total }) {
+  const late = stop.status !== "done" && stop.eta < todayIso();
+  const t = sjTotals({ items });
   return (
-    <div className="flex gap-2.5 flex-1 min-w-0">
-      <MapPin size={16} className="shrink-0 mt-0.5" style={{ color: "#94a3b8" }} />
-      <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>{label}</p>
-        <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{loc?.name || "—"}</p>
-        <p className="text-xs" style={{ color: "#64748b" }}>{fullAddress(loc)}</p>
-        {loc?.phone && (
-          <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: "#64748b" }}>
-            <Phone size={11} /> {loc.pic ? `${loc.pic} · ` : ""}{loc.phone}
+    <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${late ? "#fecaca" : "#e2e8f0"}` }}>
+      <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2" style={{ background: "#f8fafc" }}>
+        <div className="flex gap-2.5 min-w-0">
+          <MapPin size={16} className="shrink-0 mt-0.5" style={{ color: stop.status === "done" ? "#10b981" : "#94a3b8" }} />
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>
+              {total > 1 ? `Stop ${index + 1} of ${total}` : "Destination"}{stop.account ? ` · ${ACCOUNT_LABEL[stop.account]}` : ""}
+            </p>
+            <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{stop.destination?.name}</p>
+            <p className="text-xs" style={{ color: "#64748b" }}>{fullAddress(stop.destination)}</p>
+            {stop.destination?.phone && (
+              <p className="text-xs flex items-center gap-1" style={{ color: "#64748b" }}><Phone size={11} /> {stop.destination.pic ? `${stop.destination.pic} · ` : ""}{stop.destination.phone}</p>
+            )}
+          </div>
+        </div>
+        <div className="text-right text-xs">
+          <p style={{ color: late ? "#dc2626" : "#475569" }} className="font-semibold">ETA {fmtDay(stop.eta)}{late ? " · late" : ""}</p>
+          {etaChanged(stop) && <p style={{ color: "#94a3b8" }}>was <s>{fmtDay(stop.etaOriginal)}</s></p>}
+          <p style={{ color: stop.status === "done" ? "#059669" : stop.status === "arrived" ? "#2563eb" : "#94a3b8" }} className="font-semibold mt-0.5">
+            {stop.status === "done" ? `Done ${fmtDateTime(stop.doneAt)}` : stop.status === "arrived" ? `Arrived ${fmtDateTime(stop.arrivedAt)}` : "Not arrived"}
           </p>
-        )}
+          {stop.receivedBy && <p style={{ color: "#64748b" }}>Received by <strong>{stop.receivedBy}</strong></p>}
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr style={{ borderBottom: "1px solid #f1f5f9" }}>
+              <th className={`${th} text-left`} style={{ color: "#64748b" }}>SKU</th>
+              <th className={th} style={{ color: "#64748b" }}>SJ</th>
+              <th className={th} style={{ color: "#64748b" }}>Loaded</th>
+              <th className={th} style={{ color: "#059669" }}>Received</th>
+              <th className={th} style={{ color: "#d97706" }}>Short</th>
+              <th className={th} style={{ color: "#dc2626" }}>Damaged</th>
+              <th className={th} style={{ color: "#64748b" }}>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((it) => {
+              const pct = it.qtyReceived != null && it.qtyOrder ? (it.qtyReceived / it.qtyOrder) * 100 : null;
+              const diffLoad = it.qtyLoaded != null && it.qtyLoaded !== it.qtyOrder;
+              const batches = it.stockBatches ? JSON.parse(it.stockBatches) : [];
+              return (
+                <tr key={it.id} style={{ borderBottom: "1px solid #f8fafc" }}>
+                  <td className="px-3 py-2 text-sm" style={{ color: "#1e293b" }}>
+                    {it.product?.name}
+                    {direction === "inbound" && <span className="block text-[11px]" style={{ color: "#94a3b8" }}>{ACCOUNT_LABEL[it.account]}</span>}
+                    {batches.length > 0 && (
+                      <span className="block text-[11px]" style={{ color: "#0e7490" }}>FEFO: {batches.map((b) => `${b.qty} exp ${b.expiredDate.slice(0, 7)}`).join(", ")}</span>
+                    )}
+                  </td>
+                  <td className={td} style={{ color: "#1e293b" }}>{it.qtyOrder}</td>
+                  <td className={td} style={{ color: diffLoad ? "#d97706" : "#1e293b", fontWeight: diffLoad ? 700 : 400 }}>{it.qtyLoaded ?? "—"}</td>
+                  <td className={td} style={{ color: "#059669" }}>{it.qtyReceived ?? "—"}</td>
+                  <td className={td} style={{ color: it.qtyShort ? "#d97706" : "#cbd5e1", fontWeight: it.qtyShort ? 700 : 400 }}>{it.qtyShort ?? "—"}</td>
+                  <td className={td} style={{ color: it.qtyDamaged ? "#dc2626" : "#cbd5e1", fontWeight: it.qtyDamaged ? 700 : 400 }}>{it.qtyDamaged ?? "—"}</td>
+                  <td className={td} style={{ color: pct != null && pct < 100 ? "#c2410c" : "#64748b" }}>{fmtPct(pct)}</td>
+                </tr>
+              );
+            })}
+            <tr style={{ background: "#fafafa" }}>
+              <td className="px-3 py-2 text-xs font-bold" style={{ color: "#475569" }}>{items.length} SKU</td>
+              <td className={`${td} font-bold`}>{t.ordered}</td>
+              <td className={`${td} font-bold`}>{t.loaded || "—"}</td>
+              <td className={`${td} font-bold`} style={{ color: "#059669" }}>{t.pct != null ? t.received : "—"}</td>
+              <td className={`${td} font-bold`} style={{ color: "#d97706" }}>{t.short || "—"}</td>
+              <td className={`${td} font-bold`} style={{ color: "#dc2626" }}>{t.damaged || "—"}</td>
+              <td className={`${td} font-bold`}>{fmtPct(t.pct)}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   );
 }
 
-const Stat = ({ label, value, tone = "#1e293b" }) => (
+const Stat = ({ label, value, tone = "#1e293b", sub }) => (
   <div className="rounded-lg p-3" style={{ background: "#f8fafc" }}>
     <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>{label}</p>
-    <p className="text-lg font-bold" style={{ color: tone }}>{value ?? "—"}</p>
+    <p className="text-lg font-bold" style={{ color: tone }}>{value}</p>
+    {sub && <p className="text-[11px]" style={{ color: "#94a3b8" }}>{sub}</p>}
   </div>
 );
+const inp = { border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 10px", fontSize: 14, width: "100%", outline: "none", background: "white" };
 
 export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, onChanged }) {
   const [data, setData] = useState(null);
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const [drivers, setDrivers] = useState([]);
+  const [panel, setPanel] = useState(null); // "cancel" | "assign"
   const [reason, setReason] = useState("");
+  const [assign, setAssign] = useState({ driverId: "", vehiclePlate: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!id) return;
-    setData(null); setCancelOpen(false); setReason(""); setError("");
+    setData(null); setPanel(null); setReason(""); setError("");
   }, [id]);
-  // Muat data saat dibuka & tiap halaman refresh otomatis (tanpa menutup form pembatalan)
   useEffect(() => {
     if (!id) return;
     getTrackingDetail(id).then((r) => r.success && setData(r.data));
   }, [id, refreshKey]);
+  useEffect(() => {
+    if (isAdmin && panel === "assign" && !drivers.length) getDrivers().then((r) => r.success && setDrivers(r.data));
+  }, [isAdmin, panel, drivers.length]);
 
   if (!id) return null;
 
-  const active = data && ["On Process", "Delayed"].includes(data.status);
-  const batches = data?.stockBatches ? JSON.parse(data.stockBatches) : [];
+  const active = isActiveSJ(data);
+  const t = sjTotals(data);
+  const late = isLateSJ(data);
 
-  const doCancel = async () => {
-    if (!reason.trim()) return setError("Write the reason");
+  const run = async (fn) => {
     setSaving(true);
-    const res = await cancelShipment(id, reason.trim());
+    const res = await fn();
     setSaving(false);
     if (!res.success) return setError(res.message);
-    setData(res.data);
-    setCancelOpen(false);
+    setData(res.data); setPanel(null); setError("");
     onChanged?.(res.message);
+  };
+  const doCancel = () => (reason.trim() ? run(() => cancelShipment(id, reason.trim())) : setError("Write the reason"));
+  const doAssign = () => {
+    if (!assign.driverId) return setError("Choose a driver");
+    if (!assign.vehiclePlate.trim()) return setError("Fill in the truck plate number");
+    run(() => assignDriver(id, { driverId: parseInt(assign.driverId), vehiclePlate: assign.vehiclePlate.trim() }));
   };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" style={{ background: "rgba(15,23,42,0.45)" }} onClick={onClose}>
-      <div className="bg-white w-full max-w-xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white w-full max-w-3xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between px-6 py-4 sticky top-0 bg-white z-10" style={{ borderBottom: "1px solid #f1f5f9" }}>
           <div className="min-w-0">
+            {data && <DirectionTag direction={data.direction} />}
+            <p className="text-lg font-bold mt-1" style={{ color: "#1e293b" }}>{data?.sjNo || "Loading..."}</p>
             {data && (
-              <div className="flex items-center gap-2 mb-1">
-                <DirectionTag direction={data.direction} />
-                <span className="text-xs font-semibold" style={{ color: "#94a3b8" }}>{data.shipmentNo || `Order #${data.id}`}</span>
-              </div>
+              <p className="text-xs" style={{ color: "#64748b" }}>
+                {t.skus} SKU · {t.ordered} cartons · {data.stops.length > 1 ? `multi-drop, ${data.stops.length} stops` : "1 destination"} · departs {fmtDay(data.departDate)}
+              </p>
             )}
-            <p className="text-base font-bold" style={{ color: "#1e293b" }}>{data?.product?.name || "Loading..."}</p>
           </div>
           <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={20} /></button>
         </div>
 
         {data && (
           <div className="p-6 flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <StatusChip value={data.status} />
-                <span className="text-xs" style={{ color: "#64748b" }}>Step {data.trackingStep}/{LAST_STEP} · {stepLabel(data.trackingStep)}</span>
-              </div>
-              <span className="text-xs" style={{ color: "#64748b" }}>ETA <strong>{fmtDay(data.eta)}</strong></span>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusChip value={data.status} />
+              <span className="text-xs" style={{ color: "#64748b" }}>Step {data.trackingStep}/{LAST_STEP} · {stepLabel(data.trackingStep)}</span>
+              {late && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#dc2626" }}>PAST ETA</span>}
+              {data.fmStatus === "approved" && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#ede9fe", color: "#6d28d9" }}>FORCE MAJEURE</span>}
             </div>
 
             <StepProgress step={data.trackingStep} cancelled={data.status === "Cancelled"} />
@@ -106,38 +183,75 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl" style={{ border: "1px solid #e2e8f0" }}>
-              <Place label="From" loc={data.origin} />
-              <Place label="To" loc={data.destination} />
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <Stat label="Ordered" value={data.qtyOrder} />
-              <Stat label="Loaded" value={data.qtyLoaded} />
-              <Stat label="Received" value={data.qtyReceived} tone="#15803d" />
-              <Stat label="Damaged" value={data.qtyDamaged} tone={data.qtyDamaged ? "#b91c1c" : "#1e293b"} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <span style={{ color: "#94a3b8" }}>Driver</span><span className="font-semibold" style={{ color: "#1e293b" }}>{data.driver?.username || "—"}</span>
-              <span style={{ color: "#94a3b8" }}>Channel</span><span style={{ color: "#1e293b" }}>{ACCOUNT_LABEL[data.account] || data.account}</span>
-              <span style={{ color: "#94a3b8" }}>Brand</span><span style={{ color: "#1e293b" }}>{data.brand?.name} · {data.sub_brand?.name}</span>
-              <span style={{ color: "#94a3b8" }}>Created</span><span style={{ color: "#1e293b" }}>{fmtDay(data.tanggalKeluarPabrik)}</span>
-              {data.receivedBy && (<>
-                <span style={{ color: "#94a3b8" }}>Received by</span><span className="font-semibold" style={{ color: "#15803d" }}>{data.receivedBy}</span>
-              </>)}
-            </div>
-
-            {batches.length > 0 && (
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest mb-2" style={{ color: "#64748b" }}>Stock taken (FEFO)</p>
-                <div className="flex flex-wrap gap-2">
-                  {batches.map((b) => (
-                    <span key={b.expiredDate} className="text-xs px-2.5 py-1 rounded-full" style={{ background: "#ecfeff", color: "#0e7490" }}>
-                      {b.qty} ctn · exp {fmtDay(b.expiredDate)}
-                    </span>
-                  ))}
+            {/* Asal + driver */}
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="rounded-xl p-4 flex gap-2.5" style={{ border: "1px solid #e2e8f0" }}>
+                <MapPin size={16} className="shrink-0 mt-0.5" style={{ color: "#94a3b8" }} />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>From</p>
+                  <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{data.origin?.name}</p>
+                  <p className="text-xs" style={{ color: "#64748b" }}>{fullAddress(data.origin)}</p>
                 </div>
+              </div>
+              <div className="rounded-xl p-4 flex gap-2.5" style={{ border: `1px solid ${data.driver ? "#e2e8f0" : "#fde68a"}`, background: data.driver ? "white" : "#fffbeb" }}>
+                <Truck size={16} className="shrink-0 mt-0.5" style={{ color: data.driver ? "#94a3b8" : "#d97706" }} />
+                <div className="flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#94a3b8" }}>Driver & Truck</p>
+                  {data.driver ? (
+                    <>
+                      <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{data.driver.username}</p>
+                      <p className="text-xs" style={{ color: "#64748b" }}>{data.vehiclePlate || "—"}{data.checkerName ? ` · verified with ${data.checkerName}` : ""}</p>
+                    </>
+                  ) : <p className="text-sm font-semibold" style={{ color: "#b45309" }}>No driver yet</p>}
+                  {isAdmin && active && data.trackingStep === 1 && panel !== "assign" && (
+                    <button onClick={() => { setPanel("assign"); setAssign({ driverId: data.driverId || "", vehiclePlate: data.vehiclePlate || "" }); setError(""); }}
+                      className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#2563eb" }}>
+                      <UserCheck size={13} /> {data.driver ? "Change driver" : "Assign driver"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {panel === "assign" && (
+              <div className="rounded-xl p-4 flex flex-col gap-3" style={{ background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+                <p className="text-sm font-semibold" style={{ color: "#1e40af" }}>Assign driver — the driver will see this SJ and accept it</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <select value={assign.driverId} onChange={(e) => setAssign((a) => ({ ...a, driverId: e.target.value }))} style={inp}>
+                    <option value="">Choose driver</option>
+                    {drivers.map((d) => <option key={d.id} value={d.id}>{d.username}</option>)}
+                  </select>
+                  <input value={assign.vehiclePlate} onChange={(e) => setAssign((a) => ({ ...a, vehiclePlate: e.target.value }))} placeholder="Truck plate, e.g. AD 8123 KA" style={inp} maxLength={15} />
+                </div>
+                {error && <p className="text-xs font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
+                <div className="flex gap-2">
+                  <button onClick={() => setPanel(null)} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>Back</button>
+                  <button onClick={doAssign} disabled={saving} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: "#2563eb" }}>{saving ? "Saving..." : "Assign"}</button>
+                </div>
+              </div>
+            )}
+
+            {/* Ringkasan pemenuhan */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <Stat label="Fulfillment" value={fmtPct(t.pct)} tone={t.pct != null && t.pct < 100 ? "#c2410c" : "#059669"} sub={t.pct != null ? `${t.received} of ${t.ordered} cartons` : "after unloading"} />
+              <Stat label="Short" value={t.short || 0} tone={t.short ? "#d97706" : "#1e293b"} sub="driver's responsibility" />
+              <Stat label="Damaged" value={t.damaged || 0} tone={t.damaged ? "#dc2626" : "#1e293b"} sub="counted as lose sales" />
+              <Stat label="Driver penalty" value={data.penalty ? fmtRp(data.penalty) : "—"} tone={data.penalty ? "#dc2626" : "#1e293b"}
+                sub={data.lossValue ? `loss ${fmtRp(data.lossValue)}${data.penalty ? " · 10%" : " · under Rp1M"}` : "10% if loss > Rp1M"} />
+            </div>
+
+            {/* Tujuan & SKU */}
+            <div className="flex flex-col gap-3">
+              {data.stops.map((s, i) => (
+                <StopBlock key={s.id} stop={s} index={i} total={data.stops.length} direction={data.direction}
+                  items={data.items.filter((it) => it.stopId === s.id)} />
+              ))}
+            </div>
+
+            {data.fmStatus !== "none" && (
+              <div className="flex gap-2 p-3 rounded-lg text-sm" style={{ background: "#f5f3ff", color: "#5b21b6" }}>
+                <Clock size={16} className="shrink-0 mt-0.5" />
+                <span><strong>Force majeure {data.fmStatus}:</strong> {data.fmReason}</span>
               </div>
             )}
 
@@ -148,28 +262,31 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
               <Timeline logs={data.logs} />
             </div>
 
-            {isAdmin && active && !cancelOpen && (
-              <button onClick={() => setCancelOpen(true)} className="w-full py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
+            {isAdmin && active && data.trackingStep < 6 && panel !== "cancel" && (
+              <button onClick={() => { setPanel("cancel"); setError(""); }} className="w-full py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
                 style={{ color: "#ef4444", border: "1px solid #fecaca", background: "white" }}>
-                <Ban size={15} /> Cancel Shipment
+                <Ban size={15} /> Cancel Surat Jalan
               </button>
             )}
-            {cancelOpen && (
+            {panel === "cancel" && (
               <div className="rounded-xl p-4 flex flex-col gap-3" style={{ background: "#fef2f2", border: "1px solid #fecaca" }}>
                 <p className="text-sm" style={{ color: "#b91c1c" }}>
-                  The driver will no longer see this shipment.
-                  {data.direction === "outbound" && data.stockApplied && " The loaded cartons go back to the warehouse stock."}
+                  All {t.skus} SKU in this SJ will be cancelled.
+                  {data.direction === "outbound" && data.stockApplied && " The cartons already taken go back to the warehouse stock."}
                 </p>
                 <textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(""); }} rows={2} maxLength={500}
                   placeholder="Reason for cancelling" className="w-full rounded-lg p-2.5 text-sm outline-none" style={{ border: "1px solid #fecaca" }} />
                 {error && <p className="text-xs font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
                 <div className="flex gap-2">
-                  <button onClick={() => setCancelOpen(false)} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>Back</button>
+                  <button onClick={() => setPanel(null)} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>Back</button>
                   <button onClick={doCancel} disabled={saving} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: "#ef4444" }}>
                     {saving ? "Cancelling..." : "Confirm Cancel"}
                   </button>
                 </div>
               </div>
+            )}
+            {data.completedAt && (
+              <p className="text-xs flex items-center gap-1.5" style={{ color: "#059669" }}><CheckCircle2 size={14} /> Completed {fmtDateTime(data.completedAt)}</p>
             )}
           </div>
         )}

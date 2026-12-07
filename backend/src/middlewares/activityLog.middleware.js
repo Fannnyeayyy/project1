@@ -12,6 +12,7 @@ const {
 } = require('../models/detail.model');
 const { Location } = require('../models/tracking.model');
 const { stepLabel } = require('../utils/tracking.util');
+const { DeliveryNote } = require('../models/deliveryNote.model');
 
 const ACTIONS = { POST: 'Tambah', PUT: 'Edit', DELETE: 'Hapus' };
 const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
@@ -37,12 +38,13 @@ const MODULES = [
   { pattern: /^\/api\/detail\/stock-distributor(?:\/(\d+))?$/, name: 'Stock Distributor',     model: StockDistributor,        label: detailLabel },
   { pattern: /^\/api\/detail\/forecast(?:\/(\d+))?$/,          name: 'Forecast',              model: Forecast,                label: detailLabel },
   { pattern: /^\/api\/location(?:\/(\d+))?$/, name: 'Location', model: Location, label: async (d) => d.name },
-  // Driver update tahap / lapor kendala → dicatat sebagai Edit di modul Order Tracking
-  { pattern: /^\/api\/driver\/tasks\/(\d+)\/(?:step|issue)$/, name: 'Order Tracking', model: LeadtimeDelivery, action: 'Edit',
-    label: async (d, req) => `${await detailLabel(d)} — ${req.path.endsWith('/issue') ? 'Issue Reported' : stepLabel((d.trackingStep || 0) + 1)}` },
-  { pattern: /^\/api\/tracking$/, name: 'Order Tracking', label: async (d) => `${await detailLabel({ ...d, account: d.account })} — ${d.direction === 'outbound' ? 'Outbound' : 'Inbound'} ${d.qtyOrder || ''} ctn` },
-  { pattern: /^\/api\/tracking\/(\d+)\/cancel$/, name: 'Order Tracking', model: LeadtimeDelivery, action: 'Edit',
-    label: async (d) => `${await detailLabel(d)} — Cancelled` },
+  // Surat Jalan (Order Tracking)
+  { pattern: /^\/api\/tracking$/, name: 'Order Tracking',
+    label: async (d) => `Sell Out SJ · ${(d.stops || []).reduce((a, s) => a + (s.items || []).length, 0)} SKU · ${(d.stops || []).length} tujuan` },
+  { pattern: /^\/api\/tracking\/(\d+)\/assign$/, name: 'Order Tracking', model: DeliveryNote, action: 'Edit', label: async (d) => `${d.sjNo} — Driver Assigned` },
+  { pattern: /^\/api\/tracking\/(\d+)\/cancel$/, name: 'Order Tracking', model: DeliveryNote, action: 'Edit', label: async (d) => `${d.sjNo} — Cancelled` },
+  { pattern: /^\/api\/driver\/sj\/(\d+)\/(?:step|issue)$/, name: 'Order Tracking', model: DeliveryNote, action: 'Edit',
+    label: async (d, req) => `${d.sjNo} — ${req.path.endsWith('/issue') ? 'Issue Reported' : stepLabel((d.trackingStep || 0) + 1)}` },
   { pattern: /^\/api\/auth\/register$/, name: 'User', label: async (d) => `${d.username} (${d.role || 'user'})` },
   { pattern: /^\/api\/auth\/(\d+)$/,    name: 'User', model: User, label: async (d) => d.username },
 ];

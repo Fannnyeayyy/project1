@@ -1,9 +1,9 @@
 /**
  * TrackingTimeline.jsx
  * Komponen Order Tracking yang dipakai halaman Driver & halaman Order Tracking:
- *   - StepProgress : bulatan 6 tahap (Created → Completed)
+ *   - StepProgress : bulatan 8 tahap surat jalan (Created → Done)
  *   - Timeline     : riwayat kejadian (tahap, lapor kendala, dibatalkan) + waktu & siapa, foto bukti, lokasi GPS
- *   - DirectionTag : label Inbound / Outbound
+ *   - DirectionTag : label Sell In / Sell Out
  */
 import { useState } from "react";
 import { MapPin } from "lucide-react";
@@ -47,7 +47,7 @@ export function Timeline({ logs = [] }) {
       {logs.map((l) => {
         const issue = l.event === "issue";
         const cancel = l.event === "cancel";
-        const color = issue ? "#ef4444" : cancel ? "#6b7280" : l.event === "admin" ? "#d97706" : "#2563eb";
+        const color = issue ? "#ef4444" : cancel ? "#6b7280" : l.event === "admin" ? "#d97706" : l.event === "eta" ? "#dc2626" : l.event === "fm" ? "#7c3aed" : "#2563eb";
         return (
           <li key={l.id} className="flex gap-3">
             <div className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ background: color }} />
