@@ -145,10 +145,10 @@ const applyStock = async (record, user = null) => {
 // masuk tanpa truk. Admin hanya bisa membatalkan (Cancelled) atau mengaktifkan lagi (On Process).
 const ADMIN_STATUS = ['On Process', 'Cancelled'];
 const FINISHED = ['Delivered', 'Delivered - Short', 'Delayed'];
-// 1 pesanan maksimal sebesar truk terbesar di Master Armada
+// 1 pesanan maksimal sebesar truk terbesar di Master Trucks
 const checkQty = async (qty) => {
   const max = await sjService().sellInCapacity();
-  if (parseInt(qty) > max) throw new Error(`Maksimal ${max} karton per pesanan (truk terbesar di Armada). Pecah jadi beberapa pesanan`);
+  if (parseInt(qty) > max) throw new Error(`Maksimal ${max} karton per pesanan (truk terbesar yang terdaftar). Pecah jadi beberapa pesanan`);
 };
 
 const createLeadtime = async (input, user) => {

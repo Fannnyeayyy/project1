@@ -973,7 +973,7 @@ async function main() {
     for (let i = sjLogs.length - 1; i >= 0; i--) if (sjLogs[i]._remove) sjLogs.splice(i, 1);
   }
 
-  // ── ARMADA: tiap SJ yang punya driver diberi truk sesuai muatannya ──
+  // ── TRUCKS: tiap SJ yang punya driver diberi truk sesuai muatannya ──
   // Sell In → Wingbox / Fuso, Sell Out → CDD / CDE / Blind Van. Dipilih truk terkecil yang muat & sedang kosong,
   // jadi 1 truk tidak dipakai 2 SJ di waktu yang sama (SJ aktif menahan truknya sampai selesai).
   const FLEET = [
@@ -1025,7 +1025,7 @@ async function main() {
   {
     const used = keepNotes.filter((n) => n.vehicleId);
     const fill = used.reduce((a, n) => a + Math.min(1, n._items.reduce((x, it) => x + it.qtyOrder, 0) / FLEET[n.vehicleId - 1].capacity), 0) / (used.length || 1);
-    console.log(`      Armada: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}%`);
+    console.log(`      Trucks: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}%`);
   }
   console.log(`      Sell Out ber-SJ: ${keepNotes.length - inNotes.length} · ${locs.length} lokasi · ${drivers.length} driver · item Leadtime Sell In ${ltRows.filter((r) => r.direction === 'inbound').length}`);
   void userIdByName;

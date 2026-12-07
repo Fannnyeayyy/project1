@@ -13,7 +13,7 @@ const RULES = {
   brandId: v.positiveInt("Brand"),
   subBrandId: v.positiveInt("Sub Brand"),
   productId: v.positiveInt("Product"),
-  qtyOrder: v.int("Qty Order", 1), // batas atas (truk terbesar di Armada) dicek di bawah & di backend
+  qtyOrder: v.int("Qty Order", 1), // batas atas (truk terbesar yang terdaftar) dicek di bawah & di backend
   eta: (val, form) =>
     v.requiredDate("ETA")(val) || v.etaAfterFactory()(val, form),
   status: v.required("Status"),
@@ -73,7 +73,7 @@ function FormLeadtime({
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
   const { errors, validate, clearError } = useFormValidation(RULES);
-  // 1 pesanan maksimal sebesar truk terbesar di Master Armada (sama dengan aturan backend)
+  // 1 pesanan maksimal sebesar truk terbesar di Master Trucks (sama dengan aturan backend)
   const [maxCap, setMaxCap] = useState(0);
   const [qtyErr, setQtyErr] = useState("");
   useEffect(() => {
@@ -285,7 +285,7 @@ function FormLeadtime({
           ) : (
             <div className="rounded-lg p-3 text-xs flex gap-2" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", color: "#475569" }}>
               <Truck size={15} className="shrink-0" style={{ color: "#2563eb" }} />
-              <span>New orders are <strong>On Process</strong> and automatically join a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, up to {maxCap ? maxCap.toLocaleString("id-ID") : "…"} cartons = the biggest truck in Armada). <strong>Delivered / Delayed</strong> are set by the driver's trip, not here.</span>
+              <span>New orders are <strong>On Process</strong> and automatically join a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, up to {maxCap ? maxCap.toLocaleString("id-ID") : "…"} cartons = the biggest truck in Master Table → Trucks). <strong>Delivered / Delayed</strong> are set by the driver's trip, not here.</span>
             </div>
           )}
 

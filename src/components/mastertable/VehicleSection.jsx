@@ -1,5 +1,5 @@
 /**
- * VehicleSection.jsx — kotak "Armada" di Master Table: daftar truk distributor + kapasitasnya (karton).
+ * VehicleSection.jsx — kotak "Trucks" di Master Table: daftar truk distributor + kapasitasnya (karton).
  * Dipakai saat membuat / menugaskan surat jalan: 1 truk = 1 SJ aktif, muatan tidak boleh melebihi kapasitas.
  * Kolom Status menunjukkan truk yang sedang jalan beserta muatannya.
  */
@@ -45,7 +45,7 @@ export default function VehicleSection({ onToast = () => {} }) {
     <div className="bg-white rounded-xl overflow-hidden" style={{ border: "1px solid #e2e8f0" }}>
       <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: "1px solid #f1f5f9" }}>
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Armada (Trucks)</span>
+          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Trucks</span>
           <p className="text-xs mt-0.5" style={{ color: "#94a3b8" }}>One truck carries one surat jalan at a time, up to its capacity</p>
         </div>
         <button onClick={() => { setEditData(null); setFormOpen(true); }}

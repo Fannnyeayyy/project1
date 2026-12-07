@@ -2,8 +2,8 @@
  * sj.service.js — logika SURAT JALAN (SJ)
  *
  *   attachSellIn / detachItem : pesanan Leadtime (Sell In) otomatis masuk SJ — digabung per pabrik + tanggal keluar + ETA,
- *                               maks. kapasitas truk terbesar di Master Armada (lebih → SJ baru = truk baru)
- *   pickVehicle               : truk dari Master Armada — 1 truk = 1 SJ aktif, muatan ≤ kapasitas truk
+ *                               maks. kapasitas truk terbesar di Master Trucks (lebih → SJ baru = truk baru)
+ *   pickVehicle               : truk dari Master Trucks — 1 truk = 1 SJ aktif, muatan ≤ kapasitas truk
  *   createSellOut             : admin membuat SJ Sell Out: driver, truk, beberapa tujuan (multi-drop), banyak SKU per tujuan
  *   assignDriver / cancelSJ   : admin memilih driver (sebelum diterima) / membatalkan SJ
  *   advance / reportIssue     : alur driver per tahap (lihat utils/tracking.util.js)
@@ -119,7 +119,7 @@ const syncItems = async (note, extra = {}) => {
 // ══════════════════════ SELL IN — otomatis dari Leadtime ══════════════════════
 const defaultLocation = (type) => Location.findOne({ where: { type }, order: [['id', 'ASC']] });
 
-// Kapasitas penggabungan Sell In = truk terbesar di Master Armada (cadangan: TRUCK_CAPACITY)
+// Kapasitas penggabungan Sell In = truk terbesar di Master Trucks (cadangan: TRUCK_CAPACITY)
 const sellInCapacity = async () => (await Vehicle.max('capacity')) || TRUCK_CAPACITY;
 
 const attachSellIn = async (item, user = null) => {
@@ -137,7 +137,7 @@ const attachSellIn = async (item, user = null) => {
       { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['capacity'] },
     ],
   });
-  // Batas tiap SJ: kapasitas truk yang sudah dipasang admin; kalau belum ada truk → truk terbesar di Armada
+  // Batas tiap SJ: kapasitas truk yang sudah dipasang admin; kalau belum ada truk → truk terbesar yang terdaftar
   const maxCapacity = await sellInCapacity();
   let note = candidates.find((n) => n.items.reduce((a, x) => a + x.qtyOrder, 0) + item.qtyOrder <= (n.vehicle?.capacity || maxCapacity));
   let stop = note?.stops[0];
@@ -171,10 +171,10 @@ const heldSJOf = (driverId, exceptId = 0) => DeliveryNote.findOne({
   where: { driverId, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
   attributes: ['id', 'sjNo', 'trackingStep'],
 });
-// Truk dari Master Armada: harus ada, tidak sedang dipakai SJ aktif lain (1 truk = 1 SJ), dan muat
+// Truk dari Master Trucks: harus ada, tidak sedang dipakai SJ aktif lain (1 truk = 1 SJ), dan muat
 const pickVehicle = async (vehicleId, load, exceptId = 0) => {
   const v = vehicleId ? await Vehicle.findByPk(vehicleId) : null;
-  if (!v) throw new SJError('Pilih truk dari Master Armada');
+  if (!v) throw new SJError('Pilih truk dari Master Trucks');
   const used = await DeliveryNote.findOne({
     where: { vehicleId: v.id, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } }, attributes: ['sjNo'],
   });
@@ -208,7 +208,7 @@ const createSellOut = async (body, user) => {
     const held = await heldSJOf(driver.id);
     if (held) errors.driverId = busyMessage(driver, held);
   }
-  if (!body.vehicleId) errors.vehicleId = 'Pilih truk dari Master Armada';
+  if (!body.vehicleId) errors.vehicleId = 'Pilih truk dari Master Trucks';
   const [warehouse] = await Promise.all([defaultLocation('warehouse')]);
   if (!warehouse) errors.originId = 'Belum ada lokasi Warehouse di Master Table';
   const stops = Array.isArray(body.stops) ? body.stops : [];

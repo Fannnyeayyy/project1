@@ -1,6 +1,6 @@
 /**
  * FormShipment.jsx — buat SURAT JALAN SELL OUT (khusus admin)
- *   1 SJ = 1 truk (dari Master Armada) + 1 driver, berangkat dari gudang hari ini.
+ *   1 SJ = 1 truk (dari Master Trucks) + 1 driver, berangkat dari gudang hari ini.
  *   Muatan total tidak boleh melebihi kapasitas truk yang dipilih; truk yang sedang jalan tidak bisa dipilih.
  *   Tujuan bisa lebih dari 1 (multi-drop), urut sesuai rute; tiap tujuan punya ETA sendiri dan banyak SKU.
  *   Qty tiap SKU dicek ke stok bebas gudang (stok − yang sudah dipesan SJ lain yang belum berangkat).
@@ -145,7 +145,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
             </div>
             <div>
               <label style={ls}>Truck <Req /></label>
-              {/* Dari Master Armada. Truk yang sedang jalan tidak bisa dipilih (1 truk = 1 SJ) */}
+              {/* Dari Master Trucks. Truk yang sedang jalan tidak bisa dipilih (1 truk = 1 SJ) */}
               <select value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setError(""); }} style={{ ...ic(false), appearance: "none" }}>
                 <option value="">Choose truck</option>
                 {Object.keys(VEHICLE_TYPES).map((type) => {
@@ -161,7 +161,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
                   ) : null;
                 })}
               </select>
-              {vehicles.length === 0 && <p className="text-xs mt-1 font-semibold" style={{ color: "#dc2626" }}>No trucks yet — add them in Master Table → Armada.</p>}
+              {vehicles.length === 0 && <p className="text-xs mt-1 font-semibold" style={{ color: "#dc2626" }}>No trucks yet — add them in Master Table → Trucks.</p>}
             </div>
           </div>
 
