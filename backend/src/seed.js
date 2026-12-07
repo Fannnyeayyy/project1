@@ -914,6 +914,43 @@ async function main() {
   // Samakan item dengan SJ-nya, lalu simpan
   const userIdByName = Object.fromEntries(drivers.map((x) => [x.username, x.id]));
   const keepNotes = notes.filter((n) => !n._drop);
+
+  // ── Aturan: 1 driver hanya memegang 1 SJ aktif (belum selesai), termasuk yang belum diterima ──
+  // SJ yang sudah jalan (step ≥ 2) dipertahankan. SJ step 1 yang berangkat HARI INI diberi driver yang masih kosong;
+  // SJ untuk besok dst., atau kalau semua driver sudah pegang SJ, dibiarkan "Needs a driver".
+  {
+    const isActive = (n) => n.status === 'On Process' || n.status === 'Delayed';
+    const holder = new Set();
+    for (const n of keepNotes.filter((x) => isActive(x) && x.driverId && x.trackingStep >= 2)) holder.add(n.driverId);
+    const waitingNotes = keepNotes.filter((x) => isActive(x) && x.trackingStep === 1)
+      .sort((a, b) => Number(!!b._waiting) - Number(!!a._waiting) || String(a.departDate).localeCompare(String(b.departDate)) || a.id - b.id);
+    const todayIso = iso(NOW);
+    for (const n of waitingNotes) {
+      const old = drivers.find((x) => x.id === n.driverId);
+      // Driver baru dipilih admin di hari keberangkatan → SJ untuk besok dst. masih "Needs a driver"
+      const departsToday = n._waiting || String(n.departDate) <= todayIso;
+      const d = !departsToday ? null : old && !holder.has(old.id) ? old : drivers.find((x) => !holder.has(x.id));
+      const logs = sjLogs.filter((l) => l.deliveryNoteId === n.id);
+      if (d) {
+        holder.add(d.id);
+        if (old && old.id === d.id) continue;
+        const plate = plateOf[d.id];
+        for (const l of logs) {
+          if (old && l.note) l.note = l.note.replace(`${old.username} · ${n.vehiclePlate}`, `${d.username} · ${plate}`);
+        }
+        n.driverId = d.id; n.vehiclePlate = plate;
+      } else {
+        // tidak ada driver kosong → hapus jejak pemilihan driver
+        for (const l of logs) {
+          if (l.label === 'Driver Assigned') l._remove = true;
+          else if (old && l.note) l.note = l.note.replace(` · driver ${old.username} · ${n.vehiclePlate}`, '');
+        }
+        n.driverId = null; n.vehiclePlate = null;
+      }
+    }
+    for (let i = sjLogs.length - 1; i >= 0; i--) if (sjLogs[i]._remove) sjLogs.splice(i, 1);
+  }
+
   for (const note of keepNotes) {
     for (const it of note._items) {
       Object.assign(it, { trackingStep: note.trackingStep, driverId: note.driverId || null });

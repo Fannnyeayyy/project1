@@ -128,8 +128,8 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
     getTrackingDetail(id).then((r) => r.success && setData(r.data));
   }, [id, refreshKey]);
   useEffect(() => {
-    if (isAdmin && panel === "assign" && !drivers.length) getDrivers().then((r) => r.success && setDrivers(r.data));
-  }, [isAdmin, panel, drivers.length]);
+    if (isAdmin && panel === "assign") getDrivers().then((r) => r.success && setDrivers(r.data)); // selalu baru: status sibuk driver bisa berubah
+  }, [isAdmin, panel]);
 
   if (!id) return null;
 
@@ -267,10 +267,17 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                 <div className="grid grid-cols-2 gap-2">
                   <select value={assign.driverId} onChange={(e) => setAssign((a) => ({ ...a, driverId: e.target.value }))} style={inp}>
                     <option value="">Choose driver</option>
-                    {drivers.map((d) => <option key={d.id} value={d.id}>{d.username}</option>)}
+                    {/* 1 driver = 1 surat jalan: driver yang sedang memegang SJ lain tidak bisa dipilih */}
+                    {drivers.map((d) => {
+                      const busy = d.busy && d.busy.id !== data.id;
+                      return <option key={d.id} value={d.id} disabled={busy}>{d.username}{busy ? ` — busy (${d.busy.sjNo})` : ""}</option>;
+                    })}
                   </select>
                   <input value={assign.vehiclePlate} onChange={(e) => setAssign((a) => ({ ...a, vehiclePlate: e.target.value }))} placeholder="Truck plate, e.g. AD 8123 KA" style={inp} maxLength={15} />
                 </div>
+                {drivers.length > 0 && drivers.every((d) => d.busy && d.busy.id !== data.id) && (
+                  <p className="text-xs font-semibold" style={{ color: "#b45309" }}>Every driver is holding another surat jalan. Wait until one finishes.</p>
+                )}
                 {error && <p className="text-xs font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
                 <div className="flex gap-2">
                   <button onClick={() => setPanel(null)} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>Back</button>

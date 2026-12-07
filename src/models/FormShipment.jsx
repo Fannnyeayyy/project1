@@ -127,8 +127,14 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
               <label style={ls}>Driver <Req /></label>
               <select value={driverId} onChange={(e) => { setDriverId(e.target.value); setError(""); }} style={{ ...ic(false), appearance: "none" }}>
                 <option value="">Choose driver</option>
-                {drivers.map((d) => <option key={d.id} value={d.id}>{d.username}</option>)}
+                {/* 1 driver = 1 surat jalan: driver yang masih memegang SJ tidak bisa dipilih */}
+                {drivers.map((d) => (
+                  <option key={d.id} value={d.id} disabled={!!d.busy}>{d.username}{d.busy ? ` — busy (${d.busy.sjNo})` : ""}</option>
+                ))}
               </select>
+              {drivers.length > 0 && drivers.every((d) => d.busy) && (
+                <p className="text-xs mt-1 font-semibold" style={{ color: "#dc2626" }}>All drivers are holding a surat jalan. Wait until one finishes.</p>
+              )}
             </div>
             <div>
               <label style={ls}>Truck plate no. <Req /></label>

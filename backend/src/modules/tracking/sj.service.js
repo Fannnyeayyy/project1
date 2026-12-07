@@ -151,12 +151,37 @@ const detachItem = async (item) => {
   }
 };
 
+// ══════════════════════ ATURAN DRIVER ══════════════════════
+// 1 driver hanya boleh memegang 1 SJ aktif (On Process / Delayed) — termasuk yang belum ia terima.
+// Driver baru bisa diberi SJ lagi setelah SJ-nya selesai atau dibatalkan.
+const heldSJOf = (driverId, exceptId = 0) => DeliveryNote.findOne({
+  where: { driverId, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
+  attributes: ['id', 'sjNo', 'trackingStep'],
+});
+const busyMessage = (driver, held) => `${driver.username} masih memegang ${held.sjNo}. 1 driver hanya boleh 1 surat jalan — tunggu sampai selesai atau pilih driver lain`;
+
+// Daftar driver + SJ yang sedang dipegang (untuk dropdown admin)
+const driversWithLoad = async () => {
+  const [drivers, held] = await Promise.all([
+    User.findAll({ where: { role: 'driver' }, attributes: ['id', 'username'], order: [['username', 'ASC']] }),
+    DeliveryNote.findAll({ where: { status: { [Op.in]: ACTIVE_SJ_STATUS }, driverId: { [Op.ne]: null } }, attributes: ['id', 'sjNo', 'driverId', 'trackingStep'] }),
+  ]);
+  return drivers.map((d) => {
+    const h = held.find((x) => x.driverId === d.id);
+    return { id: d.id, username: d.username, busy: h ? { id: h.id, sjNo: h.sjNo, trackingStep: h.trackingStep } : null };
+  });
+};
+
 // ══════════════════════ SELL OUT — dibuat admin ══════════════════════
 // body: { driverId, vehiclePlate, notes, stops: [{ destinationId, eta, items: [{ productId, qty }] }] }
 const createSellOut = async (body, user) => {
   const errors = {};
   const driver = body.driverId ? await User.findByPk(body.driverId) : null;
   if (!driver || driver.role !== 'driver') errors.driverId = 'Driver wajib dipilih';
+  else {
+    const held = await heldSJOf(driver.id);
+    if (held) errors.driverId = busyMessage(driver, held);
+  }
   const plate = String(body.vehiclePlate || '').trim().toUpperCase();
   if (!plate) errors.vehiclePlate = 'No. polisi truk wajib diisi';
   const [warehouse] = await Promise.all([defaultLocation('warehouse')]);
@@ -234,6 +259,8 @@ const assignDriver = async (id, body, user) => {
   if (note.trackingStep > 1 || !ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError('Driver hanya bisa diganti sebelum SJ diterima driver');
   const driver = body.driverId ? await User.findByPk(body.driverId) : null;
   if (!driver || driver.role !== 'driver') throw new SJError('Driver wajib dipilih');
+  const held = await heldSJOf(driver.id, note.id);
+  if (held) throw new SJError(busyMessage(driver, held), 409);
   const plate = String(body.vehiclePlate || '').trim().toUpperCase();
   if (!plate) throw new SJError('No. polisi truk wajib diisi');
   const changed = note.driverId && note.driverId !== driver.id;
@@ -600,7 +627,7 @@ const driverList = async (driverId, scope) => {
 };
 
 module.exports = {
-  SJError, getFull, list, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
+  SJError, getFull, list, driversWithLoad, heldSJOf, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
   advance, finishSJ, reportIssue, driverList, syncItems, changeEta, requestFM, decideFM, driverKpi, applyServiceLevel,
   PENALTY_THRESHOLD, PENALTY_RATE, MAX_ETA_SHIFT_DAYS,
 };

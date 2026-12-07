@@ -1,7 +1,7 @@
 /**
  * tracking.routes.js — halaman Order Tracking: SURAT JALAN (admin kelola, staff lihat)
  *   GET  /api/tracking                    → daftar SJ (filter: direction, status, driverId, from=YYYY-MM-DD)
- *   GET  /api/tracking/drivers            → akun driver
+ *   GET  /api/tracking/drivers            → akun driver + SJ yang sedang dipegang (busy)
  *   GET  /api/tracking/stock/:productId   → stok gudang: tersedia, sudah dipesan SJ lain, bebas
  *   GET  /api/tracking/kpi/drivers        → KPI driver (from, to = YYYY-MM-DD, tanggal SJ selesai)
  *   GET  /api/tracking/:id                → 1 SJ lengkap: tujuan, semua SKU, riwayat
@@ -14,7 +14,6 @@
 const express = require('express');
 const router = express.Router();
 const admin = require('../../middlewares/admin.middleware');
-const User = require('../../models/user.model');
 const repo = require('../detail/detail.repository');
 const sj = require('./sj.service');
 
@@ -26,8 +25,7 @@ router.get('/', async (req, res) => {
 
 router.get('/drivers', async (req, res) => {
   try {
-    const rows = await User.findAll({ where: { role: 'driver' }, attributes: ['id', 'username'], order: [['username', 'ASC']] });
-    res.json({ success: true, data: rows });
+    res.json({ success: true, data: await sj.driversWithLoad() }); // + busy: SJ yang sedang dipegang (1 driver = 1 SJ)
   } catch (e) { fail(res, e); }
 });
 
