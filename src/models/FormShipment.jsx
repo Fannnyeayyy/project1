@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, AlertCircle, Plus, Trash2, Package, MapPin } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
-import { fullAddress } from "../constants/tracking";
+import { fullAddress, TRUCK_CAPACITY } from "../constants/tracking";
 import { CHANNELS } from "../constants/accounts";
 import { getLocations, getDrivers, getStockInfo } from "../services/trackingService";
 import { ambilSemuaProducts } from "../services/productService";
@@ -88,6 +88,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     for (const [id, q] of Object.entries(totalPer)) {
       if (stock[id] && q > stock[id].free) return `${productName(id)}: only ${stock[id].free} cartons free in the warehouse`;
     }
+    if (grand > TRUCK_CAPACITY) return `${grand} cartons is more than one truck can carry (${TRUCK_CAPACITY}). Split it into 2 surat jalan`;
     return "";
   };
 
@@ -229,9 +230,16 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={500} placeholder="e.g. PO number, unloading instructions" style={{ ...ic(false), resize: "vertical" }} />
           </div>
 
-          <div className="rounded-lg p-3 text-sm flex justify-between" style={{ background: "#f8fafc", color: "#475569" }}>
-            <span>{stops.length} {stops.length > 1 ? "stops" : "stop"} · {Object.keys(totalPer).length} SKU</span>
-            <strong>{grand} cartons</strong>
+          {/* Muatan vs kapasitas 1 truk */}
+          <div className="rounded-lg p-3 text-sm flex flex-col gap-2" style={{ background: grand > TRUCK_CAPACITY ? "#fef2f2" : "#f8fafc", color: "#475569" }}>
+            <div className="flex justify-between">
+              <span>{stops.length} {stops.length > 1 ? "stops" : "stop"} · {Object.keys(totalPer).length} SKU</span>
+              <strong style={{ color: grand > TRUCK_CAPACITY ? "#dc2626" : "#1e293b" }}>{grand} / {TRUCK_CAPACITY.toLocaleString("id-ID")} cartons</strong>
+            </div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#e2e8f0" }}>
+              <div className="h-full rounded-full" style={{ width: `${Math.min(100, (grand / TRUCK_CAPACITY) * 100)}%`, background: grand > TRUCK_CAPACITY ? "#ef4444" : grand > TRUCK_CAPACITY * 0.9 ? "#f59e0b" : "#3b82f6" }} />
+            </div>
+            {grand > TRUCK_CAPACITY && <span className="text-xs font-semibold" style={{ color: "#dc2626" }}>Over truck capacity — split it into 2 surat jalan</span>}
           </div>
 
           {error && <span className="flex items-center gap-1 text-sm font-semibold" style={{ color: "#ef4444" }}><AlertCircle size={14} />{error}</span>}

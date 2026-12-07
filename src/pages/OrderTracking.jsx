@@ -98,8 +98,9 @@ export default function OrderTracking() {
   const [loading, setLoading] = useState(true);
   const [direction, setDirection] = useState("");
   const [status, setStatus] = useState("");
-  const [view, setView] = useState("sj"); // sj | kpi
-  const [quick, setQuick] = useState(""); // active | delayed | late | fm | nodriver
+  // Dibuka dari Dashboard bisa membawa tab (view) / filter cepat (quick)
+  const [view, setView] = useState(location.state?.view || "sj"); // sj | kpi
+  const [quick, setQuick] = useState(location.state?.quick || ""); // active | delayed | late | fm | nodriver
   const [driverId, setDriverId] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPageRaw] = useState(1);

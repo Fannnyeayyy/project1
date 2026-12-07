@@ -2,14 +2,18 @@ import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Truck } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
-import { stepLabel } from "../constants/tracking";
+import { stepLabel, TRUCK_CAPACITY } from "../constants/tracking";
 
-const STATUS_OPTIONS = ["On Process", "Delivered", "Delayed", "Cancelled"];
+// Admin hanya bisa On Process / Cancelled. Delivered & Delayed diisi otomatis dari surat jalan (driver),
+// supaya stok tidak bisa masuk tanpa truk. Pesanan baru selalu On Process.
+const STATUS_OPTIONS = ["On Process", "Cancelled"];
+const FINISHED = ["Delivered", "Delivered - Short", "Delayed"];
 const RULES = {
   brandId: v.positiveInt("Brand"),
   subBrandId: v.positiveInt("Sub Brand"),
   productId: v.positiveInt("Product"),
-  qtyOrder: v.int("Qty Order", 1),
+  qtyOrder: (val) => v.int("Qty Order", 1)(val)
+    || (parseInt(val) > TRUCK_CAPACITY ? `Max ${TRUCK_CAPACITY.toLocaleString("id-ID")} cartons per order (1 truck). Split it into several orders` : ""),
   eta: (val, form) =>
     v.requiredDate("ETA")(val) || v.etaAfterFactory()(val, form),
   status: v.required("Status"),
@@ -71,6 +75,8 @@ function FormLeadtime({
   const { errors, validate, clearError } = useFormValidation(RULES);
   // SKU yang SJ-nya sudah diterima driver tidak boleh diubah dari sini (kecuali catatan)
   const lockedSJ = !!editData?.deliveryNote && editData.deliveryNote.trackingStep >= 2;
+  const arrived = !!editData && FINISHED.includes(editData.status); // sudah tiba → stok sudah masuk, hanya catatan
+  const locked = lockedSJ || arrived;
 
   useEffect(() => {
     setForm(
@@ -81,12 +87,11 @@ function FormLeadtime({
             productId: editData.productId ?? "",
             qtyOrder: editData.qtyOrder ?? "",
             eta: editData.eta ?? "",
-            // status lama (Pending / In Transit) dikosongkan supaya dipilih ulang
-            status: STATUS_OPTIONS.includes(editData.status) ? editData.status : "",
+            status: editData.status ?? "On Process",
             tanggalKeluarPabrik: editData.tanggalKeluarPabrik ?? "",
             notes: editData.notes ?? "",
           }
-        : EMPTY,
+        : { ...EMPTY, status: "On Process" },
     );
   }, [editData, isOpen]);
 
@@ -258,7 +263,12 @@ function FormLeadtime({
           </div>
 
           {/* Surat Jalan: status On Process → otomatis masuk SJ Sell In (driver dipilih di Order Tracking) */}
-          {lockedSJ ? (
+          {arrived && !lockedSJ ? (
+            <div className="rounded-lg p-3 text-xs flex gap-2" style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46" }}>
+              <Truck size={15} className="shrink-0" />
+              <span>This order already arrived (<strong>{editData.status}</strong>) and its stock is recorded. Only notes can be changed.</span>
+            </div>
+          ) : lockedSJ ? (
             <div className="rounded-lg p-3 text-xs flex gap-2" style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e" }}>
               <Truck size={15} className="shrink-0" />
               <span>In surat jalan <strong>{editData.deliveryNote.sjNo}</strong> ({stepLabel(editData.deliveryNote.trackingStep)}). Only notes can be changed here — manage it in Order Tracking.</span>
@@ -266,14 +276,16 @@ function FormLeadtime({
           ) : (
             <div className="rounded-lg p-3 text-xs flex gap-2" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", color: "#475569" }}>
               <Truck size={15} className="shrink-0" style={{ color: "#2563eb" }} />
-              <span>Status <strong>On Process</strong> → this SKU automatically joins a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, max 1,200 cartons per truck). Choose the driver in Order Tracking.</span>
+              <span>New orders are <strong>On Process</strong> and automatically join a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, max {TRUCK_CAPACITY.toLocaleString("id-ID")} cartons per truck). <strong>Delivered / Delayed</strong> are set by the driver's trip, not here.</span>
             </div>
           )}
 
           <div>
             <label style={ls}>Status <span style={{ color: "#ef4444" }}>*</span></label>
-            {lockedSJ ? (
-              <div style={{ ...ic(false), background: "#f1f5f9", color: "#64748b" }}>{form.status} (follows the surat jalan)</div>
+            {locked || !editData ? (
+              <div style={{ ...ic(false), background: "#f1f5f9", color: "#64748b" }}>
+                {form.status}{locked ? " (follows the surat jalan)" : " (new orders start here)"}
+              </div>
             ) : (
               <select
                 value={form.status}

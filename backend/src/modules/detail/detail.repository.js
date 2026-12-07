@@ -139,13 +139,23 @@ const applyStock = async (record, user = null) => {
   );
 };
 
-// Leadtime = pesanan Sell In per SKU. Status "On Process" → otomatis masuk Surat Jalan Sell In
+// Leadtime = pesanan Sell In per SKU. Pesanan baru selalu "On Process" → otomatis masuk Surat Jalan Sell In
 // (digabung per pabrik + tanggal keluar + ETA, maks. TRUCK_CAPACITY karton per truk).
+// Status Delivered / Delayed hanya datang dari alur surat jalan (driver), bukan diketik admin → stok tidak bisa
+// masuk tanpa truk. Admin hanya bisa membatalkan (Cancelled) atau mengaktifkan lagi (On Process).
+const ADMIN_STATUS = ['On Process', 'Cancelled'];
+const FINISHED = ['Delivered', 'Delivered - Short', 'Delayed'];
+const checkQty = (qty) => {
+  const { TRUCK_CAPACITY } = require('../../utils/tracking.util');
+  if (parseInt(qty) > TRUCK_CAPACITY) throw new Error(`Maksimal ${TRUCK_CAPACITY} karton per pesanan (1 truk). Pecah jadi beberapa pesanan`);
+};
+
 const createLeadtime = async (input, user) => {
   const data = cleanTracking(input);
+  checkQty(data.qtyOrder);
+  data.status = 'On Process';
   const record = await LeadtimeDelivery.create(data);
-  if (record.status === 'On Process') await sjService().attachSellIn(record, user);
-  if (record.status === 'Delivered') await applyStock(record, user);
+  await sjService().attachSellIn(record, user);
   return record;
 };
 
@@ -169,11 +179,21 @@ const updateLeadtime = async (id, input, user) => {
     return r;
   }
   const data = cleanTracking(input);
-  const wasBefore = r.status;
+  // Pesanan yang sudah tiba: stok sudah masuk → hanya catatan yang boleh diubah
+  if (FINISHED.includes(r.status)) {
+    if (['qtyOrder', 'eta', 'tanggalKeluarPabrik', 'status', 'productId'].some((k) => data[k] !== undefined && String(data[k]) !== String(r[k]))) {
+      throw new Error(`Pesanan ini sudah ${r.status} dan stoknya sudah tercatat — hanya catatan yang bisa diubah`);
+    }
+    await r.update({ notes: data.notes ?? r.notes });
+    return r;
+  }
+  if (data.status !== undefined && !ADMIN_STATUS.includes(data.status)) {
+    throw new Error('Status Delivered / Delayed diisi otomatis dari surat jalan (driver). Admin hanya bisa On Process atau Cancelled');
+  }
+  checkQty(data.qtyOrder ?? r.qtyOrder);
   if (r.deliveryNoteId) await sjService().detachItem(r); // SJ belum diterima driver → susun ulang
   await r.update(data);
   if (r.status === 'On Process') await sjService().attachSellIn(r, user);
-  if (r.status === 'Delivered' && wasBefore !== 'Delivered') await applyStock(r, user);
   return r;
 };
 
@@ -310,8 +330,12 @@ const deleteStockDistributor = async (id, ctx = {}) => {
 };
 
 // ── STOK UNTUK PENGIRIMAN OUTBOUND (gudang → customer)
+// Batch yang sudah expired (tanggal expired ≤ hari ini) tidak dihitung tersedia & tidak boleh dikirim
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const notExpired = () => ({ [Op.or]: [{ expiredDate: null }, { expiredDate: { [Op.gt]: todayIso() } }] });
+
 const sumStock = async (productId) =>
-  (await StockDistributor.sum('stockQuantity', { where: { productId, account: STOCK_SOURCE } })) || 0;
+  (await StockDistributor.sum('stockQuantity', { where: { productId, account: STOCK_SOURCE, ...notExpired() } })) || 0;
 
 // Qty yang sudah "dipesan" pengiriman outbound lain yang belum dimuat (stok belum dikurangi)
 const reservedStock = async (productId, excludeId = null) => {
@@ -330,7 +354,7 @@ const stockInfo = async (productId, excludeId) => {
 // Hasil: daftar batch yang dipakai [{ expiredDate, qty }] → disimpan untuk dikembalikan kalau batal.
 const deductStockFEFO = async (productId, qty, ctx = {}) => {
   const batches = await StockDistributor.findAll({
-    where: { productId, account: STOCK_SOURCE, stockQuantity: { [Op.gt]: 0 } },
+    where: { productId, account: STOCK_SOURCE, stockQuantity: { [Op.gt]: 0 }, ...notExpired() },
     order: [['expiredDate', 'ASC'], ['id', 'ASC']],
   });
   const total = batches.reduce((a, b) => a + (parseInt(b.stockQuantity) || 0), 0);

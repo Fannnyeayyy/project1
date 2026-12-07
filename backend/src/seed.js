@@ -741,6 +741,27 @@ async function main() {
     return { ordered, received };
   };
 
+  // Demo: pastikan SELALU ada 1 truk Sell In yang sedang di jalan, jam berapa pun seed dijalankan
+  // (truk Sell In berangkat Senin/Kamis, jadi di hari/jam tertentu bisa kebetulan tidak ada).
+  // Ambil truk terdekat yang belum berangkat → berangkat kemarin, ETA besok. Kedatangannya masih di masa depan,
+  // jadi simulasi stok yang sudah terjadi tidak berubah.
+  {
+    const yesterday = addDays(today, -1);
+    const inTransit = notes.some((n) => n.direction === 'inbound' && n._outcome !== 'cancel'
+      && atHour(n._keluar, 8) <= NOW && !n._items[0]?.stockApplied); // sama dengan aturan simulasi: belum masuk stok = masih di jalan
+    const cand = !inTransit && notes
+      .filter((n) => n.direction === 'inbound' && n._outcome !== 'cancel' && n._keluar > today && n._items.length)
+      .sort((a, b) => a._keluar - b._keluar)[0];
+    if (cand) {
+      const eta = addDays(today, 1);
+      if (cand._order >= yesterday) cand._order = addDays(yesterday, -2); // dipesan sebelum berangkat
+      cand._keluar = yesterday; cand._eta = eta; cand._arrive = eta; cand._outcome = 'ontime'; cand._late = 0;
+      cand.departDate = iso(yesterday); cand.sjNo = sjNoFor(yesterday);
+      Object.assign(cand._stops[0], { eta: iso(eta), etaOriginal: iso(eta) });
+      for (const it of cand._items) Object.assign(it, { tanggalKeluarPabrik: iso(yesterday), eta: iso(eta), shipmentNo: cand.sjNo });
+    }
+  }
+
   // urut berdasarkan waktu driver mulai bertugas, supaya jadwal driver tidak bentrok
   const startOf = (n) => (n.direction === 'inbound' ? atHour(n._keluar, 5, 30) : atHour(n._day, 6, 30));
   for (const note of [...notes].sort((a, b) => startOf(a) - startOf(b))) {

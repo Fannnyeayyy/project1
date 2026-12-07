@@ -33,6 +33,16 @@ const getUserById = async (id) => {
   if (!user) throw new Error('User not found');
   return user;
 };
+// Driver yang masih memegang surat jalan aktif tidak boleh dihapus / diganti role (SJ-nya jadi tak bertuan)
+const checkDriverFree = async (user, action) => {
+  if (user.role !== 'driver') return;
+  const { Op } = require('sequelize');
+  const { DeliveryNote } = require('../../models/deliveryNote.model');
+  const { ACTIVE_SJ_STATUS } = require('../../utils/tracking.util');
+  const held = await DeliveryNote.findOne({ where: { driverId: user.id, status: { [Op.in]: ACTIVE_SJ_STATUS } }, attributes: ['sjNo'] });
+  if (held) throw new Error(`${user.username} masih memegang ${held.sjNo}. Selesaikan, batalkan, atau ganti driver SJ itu dulu sebelum ${action}`);
+};
+
 // currentUserId = id admin yang sedang login (dari token)
 const deleteUser = async (id, currentUserId) => {
   const user = await repo.findById(id);
@@ -44,6 +54,7 @@ const deleteUser = async (id, currentUserId) => {
   if (user.role === 'admin' && (await repo.countAdmins()) <= 1) {
     throw new Error('Tidak bisa menghapus admin terakhir');
   }
+  await checkDriverFree(user, 'menghapus akunnya');
 
   await repo.deleteUser(id);
   return { message: 'User deleted successfully' };
@@ -67,6 +78,7 @@ const updateUser = async (id, username, password, role, currentUserId) => {
   if (turunJadiUser && (await repo.countAdmins()) <= 1) {
     throw new Error('Minimal harus ada satu admin');
   }
+  if (role && role !== user.role) await checkDriverFree(user, 'mengganti role-nya');
 
   return await repo.updateUser(id, username, password, role);
 };

@@ -51,6 +51,7 @@ export const addDaysIso = (iso, days) => {
   const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+export const TRUCK_CAPACITY = 1200; // karton per truk — sama dengan backend (utils/tracking.util.js)
 export const MAX_ETA_SHIFT_DAYS = 7; // sama dengan backend: driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
 
 // Force majeure: driver mengajukan, admin memutuskan. Disetujui = keterlambatan tidak dihitung di KPI driver

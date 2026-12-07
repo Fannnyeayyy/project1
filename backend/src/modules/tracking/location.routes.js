@@ -42,10 +42,25 @@ router.put('/:id', admin, validate(rules.location), async (req, res) => {
 });
 
 // Soft delete: pengiriman lama yang memakai lokasi ini tetap bisa menampilkan alamatnya
+// Ditolak kalau: pabrik/gudang terakhir (Sell In & Sell Out butuh asal), atau masih dipakai surat jalan aktif
 router.delete('/:id', admin, async (req, res) => {
   try {
-    const n = await Location.destroy({ where: { id: req.params.id } });
-    if (!n) return res.status(404).json({ success: false, message: 'Lokasi tidak ditemukan' });
+    const loc = await Location.findByPk(req.params.id);
+    if (!loc) return res.status(404).json({ success: false, message: 'Lokasi tidak ditemukan' });
+    if (loc.type !== 'customer' && (await Location.count({ where: { type: loc.type } })) <= 1) {
+      return res.status(400).json({ success: false, message: `Ini ${loc.type === 'factory' ? 'pabrik' : 'gudang'} satu-satunya — tambahkan yang baru dulu sebelum menghapus` });
+    }
+    const { Op } = require('sequelize');
+    const { DeliveryNote, DeliveryStop } = require('../../models/deliveryNote.model');
+    const { ACTIVE_SJ_STATUS } = require('../../utils/tracking.util');
+    const active = { status: { [Op.in]: ACTIVE_SJ_STATUS } };
+    const stops = await DeliveryStop.findAll({ where: { destinationId: loc.id, status: { [Op.ne]: 'done' } }, attributes: ['deliveryNoteId'] });
+    const used = await DeliveryNote.findOne({
+      where: { ...active, [Op.or]: [{ originId: loc.id }, { id: { [Op.in]: stops.map((x) => x.deliveryNoteId) } }] },
+      attributes: ['sjNo'],
+    });
+    if (used) return res.status(400).json({ success: false, message: `Lokasi masih dipakai surat jalan ${used.sjNo} yang sedang berjalan` });
+    await loc.destroy();
     res.json({ success: true, message: 'Lokasi berhasil dihapus' });
   } catch (e) { res.status(400).json({ success: false, message: e.message }); }
 });

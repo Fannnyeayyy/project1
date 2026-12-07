@@ -158,6 +158,11 @@ const heldSJOf = (driverId, exceptId = 0) => DeliveryNote.findOne({
   where: { driverId, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
   attributes: ['id', 'sjNo', 'trackingStep'],
 });
+// 1 truk (no. polisi) juga hanya untuk 1 SJ aktif
+const plateInUse = (plate, exceptId = 0) => DeliveryNote.findOne({
+  where: { vehiclePlate: plate, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
+  attributes: ['id', 'sjNo'],
+});
 const busyMessage = (driver, held) => `${driver.username} masih memegang ${held.sjNo}. 1 driver hanya boleh 1 surat jalan — tunggu sampai selesai atau pilih driver lain`;
 
 // Daftar driver + SJ yang sedang dipegang (untuk dropdown admin)
@@ -184,6 +189,10 @@ const createSellOut = async (body, user) => {
   }
   const plate = String(body.vehiclePlate || '').trim().toUpperCase();
   if (!plate) errors.vehiclePlate = 'No. polisi truk wajib diisi';
+  else {
+    const used = await plateInUse(plate);
+    if (used) errors.vehiclePlate = `Truk ${plate} sedang dipakai ${used.sjNo}`;
+  }
   const [warehouse] = await Promise.all([defaultLocation('warehouse')]);
   if (!warehouse) errors.originId = 'Belum ada lokasi Warehouse di Master Table';
   const stops = Array.isArray(body.stops) ? body.stops : [];
@@ -217,6 +226,8 @@ const createSellOut = async (body, user) => {
     if (errors.stops) break;
     checked.push({ ...s, dest });
   }
+  const total = Object.values(perProduct).reduce((n, x) => n + x.qty, 0);
+  if (!errors.stops && total > TRUCK_CAPACITY) errors.stops = `Total ${total} karton melebihi kapasitas 1 truk (${TRUCK_CAPACITY} karton). Pecah jadi 2 surat jalan`;
   if (Object.keys(errors).length) throw Object.assign(new SJError(Object.values(errors)[0]), { errors });
 
   // Stok bebas per SKU (stok gudang − yang sudah dipesan SJ lain yang belum berangkat) harus cukup
@@ -263,6 +274,8 @@ const assignDriver = async (id, body, user) => {
   if (held) throw new SJError(busyMessage(driver, held), 409);
   const plate = String(body.vehiclePlate || '').trim().toUpperCase();
   if (!plate) throw new SJError('No. polisi truk wajib diisi');
+  const used = await plateInUse(plate, note.id);
+  if (used) throw new SJError(`Truk ${plate} sedang dipakai ${used.sjNo}`, 409);
   const changed = note.driverId && note.driverId !== driver.id;
   await note.update({ driverId: driver.id, vehiclePlate: plate });
   await syncItems(note);
