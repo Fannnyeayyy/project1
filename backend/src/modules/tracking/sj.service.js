@@ -131,10 +131,15 @@ const attachSellIn = async (item, user = null) => {
   // SJ yang belum diterima driver, dari pabrik & tanggal & ETA yang sama, dan masih muat
   const candidates = await DeliveryNote.findAll({
     where: { direction: 'inbound', trackingStep: 1, status: 'On Process', originId: factory.id, departDate },
-    include: [{ model: DeliveryStop, as: 'stops', where: { eta: item.eta } }, { model: LeadtimeDelivery, as: 'items', attributes: ['qtyOrder'] }],
+    include: [
+      { model: DeliveryStop, as: 'stops', where: { eta: item.eta } },
+      { model: LeadtimeDelivery, as: 'items', attributes: ['qtyOrder'] },
+      { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['capacity'] },
+    ],
   });
-  const capacity = await sellInCapacity();
-  let note = candidates.find((n) => n.items.reduce((a, x) => a + x.qtyOrder, 0) + item.qtyOrder <= capacity);
+  // Batas tiap SJ: kapasitas truk yang sudah dipasang admin; kalau belum ada truk → truk terbesar di Armada
+  const maxCapacity = await sellInCapacity();
+  let note = candidates.find((n) => n.items.reduce((a, x) => a + x.qtyOrder, 0) + item.qtyOrder <= (n.vehicle?.capacity || maxCapacity));
   let stop = note?.stops[0];
   if (!note) {
     note = await DeliveryNote.create({ sjNo: await nextSjNo(new Date(`${departDate}T12:00:00`)), direction: 'inbound', originId: factory.id, departDate });
