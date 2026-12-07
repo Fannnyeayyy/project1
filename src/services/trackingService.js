@@ -27,8 +27,13 @@ export const createShipment    = (d) => call(async () => (await api.post("/track
 export const assignDriver      = (id, d) => call(async () => (await api.put(`/tracking/${id}/assign`, d)).data); // { driverId, vehiclePlate }
 export const cancelShipment    = (id, note) => call(async () => (await api.post(`/tracking/${id}/cancel`, { note })).data);
 export const getStockInfo      = (productId) => call(async () => (await api.get(`/tracking/stock/${productId}`)).data);
+export const decideFM          = (id, approve, note) => call(async () => (await api.post(`/tracking/${id}/fm`, { approve, note })).data); // force majeure
+export const getDriverKpi      = (params) => call(async () => (await api.get("/tracking/kpi/drivers", { params })).data);     // { from, to }
 
 // ── SURAT JALAN: DRIVER ─────────────────────────────────────────────────────
 export const getMySJ      = (scope = "active") => call(async () => (await api.get("/driver/sj", { params: { scope } })).data);
 export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/step`, body)).data);
 export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/issue`, body)).data); // { note, photos, latitude, longitude }
+export const changeEta    = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/eta`, body)).data);   // { eta, note, photos }
+export const requestFM    = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/fm`, body)).data);    // { note, photos }
+export const getMyKpi     = (days = 90) => call(async () => (await api.get("/driver/kpi", { params: { days } })).data);

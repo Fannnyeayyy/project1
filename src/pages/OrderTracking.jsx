@@ -4,13 +4,16 @@
  *   Sell Out : Gudang → Customer, dibuat admin (bisa multi-drop)
  *   - Admin : buat SJ Sell Out, pilih driver, batalkan
  *   - Staff : hanya lihat
- * Klik satu baris → panel detail: semua SKU per tujuan, % pemenuhan, kurang/rusak, denda, foto, riwayat.
+ * Klik satu baris → panel detail: semua SKU per tujuan, % pemenuhan, kurang/rusak, denda, foto, riwayat,
+ * dan keputusan force majeure (admin). ETA lewat / dimundurkan driver ditandai merah.
+ * Tab "Driver KPI": tepat waktu, pemenuhan, kurang/rusak, denda per driver.
  * Data refresh otomatis tiap 30 detik.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import {
   Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, UserX, ChevronLeft, ChevronRight, ArrowRight, Download,
+  ShieldAlert, ClipboardList, Gauge,
 } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -18,11 +21,12 @@ import Toast from "../components/Toast";
 import StatusChip from "../components/detail/StatusChip";
 import { DirectionTag } from "../components/tracking/TrackingTimeline";
 import ShipmentDetail from "../components/tracking/ShipmentDetail";
+import DriverKpi from "../components/tracking/DriverKpi";
 import FormShipment from "../models/FormShipment";
 import { getShipments, getDrivers, createShipment } from "../services/trackingService";
 import {
   DIRECTIONS, DIRECTION, TRACKING_STATUS, LAST_STEP, STEPS, stepLabel, sjTotals, fmtPct, fmtRp, fmtDayShort,
-  isActiveSJ, isLateSJ, currentStop, etaChanged,
+  isActiveSJ, isLateSJ, currentStop, etaChanged, etaWarning, FM_STATUS,
 } from "../constants/tracking";
 import { currentRole } from "../constants/roles";
 import { exportToExcel } from "../utils/exportExcel";
@@ -94,7 +98,8 @@ export default function OrderTracking() {
   const [loading, setLoading] = useState(true);
   const [direction, setDirection] = useState("");
   const [status, setStatus] = useState("");
-  const [quick, setQuick] = useState(""); // active | delayed | late | nodriver
+  const [view, setView] = useState("sj"); // sj | kpi
+  const [quick, setQuick] = useState(""); // active | delayed | late | fm | nodriver
   const [driverId, setDriverId] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPageRaw] = useState(1);
@@ -124,7 +129,8 @@ export default function OrderTracking() {
   const counts = useMemo(() => ({
     active: rows.filter((r) => r.status === "On Process").length,
     delayed: rows.filter((r) => r.status === "Delayed").length,
-    late: rows.filter(isLateSJ).length,
+    late: rows.filter(etaWarning).length,
+    fm: rows.filter((r) => r.fmStatus === "requested").length,
     nodriver: rows.filter((r) => isActiveSJ(r) && !r.driverId).length,
   }), [rows]);
 
@@ -135,7 +141,7 @@ export default function OrderTracking() {
       (!status || r.status === status) &&
       (!driverId || String(r.driverId) === driverId) &&
       (!quick || (quick === "active" && r.status === "On Process") || (quick === "delayed" && r.status === "Delayed")
-        || (quick === "late" && isLateSJ(r)) || (quick === "nodriver" && isActiveSJ(r) && !r.driverId)) &&
+        || (quick === "late" && etaWarning(r)) || (quick === "fm" && r.fmStatus === "requested") || (quick === "nodriver" && isActiveSJ(r) && !r.driverId)) &&
       [r.sjNo, r.vehiclePlate, r.driver?.username, routeText(r), ...(r.items || []).map((i) => i.product?.name)]
         .some((v) => (v || "").toLowerCase().includes(q)));
   }, [rows, direction, status, driverId, quick, search]);
@@ -156,7 +162,8 @@ export default function OrderTracking() {
   };
 
   const sel = { border: "1px solid #e2e8f0", borderRadius: 8, padding: "7px 10px", fontSize: 13, color: "#1e293b", background: "white", outline: "none" };
-  const toggle = (k) => resetPage(setQuick)(quick === k ? "" : k);
+  const toggle = (k) => { setView("sj"); resetPage(setQuick)(quick === k ? "" : k); };
+  const pickDriver = (id) => { setView("sj"); setQuick(""); setStatus(""); setDirection(""); setSearch(""); resetPage(setDriverId)(String(id)); };
 
   return (
     <div className="flex h-screen" style={{ background: "#f1f5f9" }}>
@@ -165,14 +172,30 @@ export default function OrderTracking() {
         <Navbar />
         <main className="flex-1 overflow-y-auto px-7 py-6 flex flex-col gap-5">
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 shrink-0">
             <SummaryCard icon={Truck} label="On Process" value={counts.active} color="#d97706" bg="#fef3c7" active={quick === "active"} onClick={() => toggle("active")} />
-            <SummaryCard icon={AlertTriangle} label="Delayed (issue reported)" value={counts.delayed} color="#ef4444" bg="#fee2e2" active={quick === "delayed"} onClick={() => toggle("delayed")} />
-            <SummaryCard icon={Clock} label="Past ETA, not finished" value={counts.late} color="#dc2626" bg="#fee2e2" active={quick === "late"} onClick={() => toggle("late")} />
+            <SummaryCard icon={AlertTriangle} label="Delayed (issue / ETA)" value={counts.delayed} color="#ef4444" bg="#fee2e2" active={quick === "delayed"} onClick={() => toggle("delayed")} />
+            <SummaryCard icon={Clock} label="Past ETA or ETA moved" value={counts.late} color="#dc2626" bg="#fee2e2" active={quick === "late"} onClick={() => toggle("late")} />
+            <SummaryCard icon={ShieldAlert} label="Force majeure to review" value={counts.fm} color="#b45309" bg="#fef3c7" active={quick === "fm"} onClick={() => toggle("fm")} />
             <SummaryCard icon={UserX} label="Needs a driver" value={counts.nodriver} color="#7c3aed" bg="#ede9fe" active={quick === "nodriver"} onClick={() => toggle("nodriver")} />
           </div>
 
+          <div className="flex gap-1 p-1 rounded-xl bg-white self-start shrink-0" style={{ border: "1px solid #e2e8f0" }}>
+            {[{ key: "sj", label: "Surat Jalan", icon: ClipboardList }, { key: "kpi", label: "Driver KPI", icon: Gauge }].map(({ key, label, icon }) => {
+              const Icon = icon;
+              return (
+                <button key={key} onClick={() => setView(key)} className="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5"
+                  style={view === key ? { background: "#2563eb", color: "white" } : { color: "#64748b" }}>
+                  <Icon size={14} /> {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {view === "kpi" && <DriverKpi onPickDriver={pickDriver} />}
+
           {/* Kotak tabel mengisi sisa tinggi layar: judul & filter diam, isi tabel di-scroll, pagination selalu kelihatan */}
+          {view === "sj" && (
           <div className="bg-white rounded-xl overflow-hidden flex flex-col flex-1 min-h-[420px]" style={{ border: "1px solid #e2e8f0" }}>
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 shrink-0" style={{ borderBottom: "1px solid #f1f5f9" }}>
               <div>
@@ -242,6 +265,8 @@ export default function OrderTracking() {
                   {pageRows.map((r) => {
                     const t = sjTotals(r);
                     const late = isLateSJ(r);
+                    const warn = etaWarning(r);
+                    const fm = FM_STATUS[r.fmStatus];
                     const stop = nextEtaStop(r);
                     return (
                       <tr key={r.id} onClick={() => setDetailId(r.id)} className="cursor-pointer hover:bg-slate-50" style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -267,10 +292,10 @@ export default function OrderTracking() {
                             </>
                           ) : <span className="text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: "#ede9fe", color: "#6d28d9" }}>Needs driver</span>}
                         </td>
-                        <td className="px-4 py-3 text-sm whitespace-nowrap" style={{ color: late ? "#dc2626" : "#1e293b", fontWeight: late ? 700 : 400 }}>
+                        <td className="px-4 py-3 text-sm whitespace-nowrap" style={{ color: warn ? "#dc2626" : "#1e293b", fontWeight: warn ? 700 : 400 }}>
                           {fmtDayShort(stop?.eta)}
                           {etaChanged(stop) && <span className="block text-[11px] font-normal" style={{ color: "#94a3b8" }}>was <s>{fmtDayShort(stop.etaOriginal)}</s></span>}
-                          {late && <span className="block text-[11px]">past ETA</span>}
+                          {late ? <span className="block text-[11px]">past ETA</span> : warn ? <span className="block text-[11px]">ETA moved</span> : null}
                         </td>
                         <td className="px-4 py-3"><MiniProgress step={r.trackingStep} status={r.status} /></td>
                         <td className="px-4 py-3 text-sm whitespace-nowrap">
@@ -284,7 +309,7 @@ export default function OrderTracking() {
                         </td>
                         <td className="px-4 py-3">
                           <StatusChip value={r.status} />
-                          {r.fmStatus === "approved" && <span className="block text-[10px] font-bold mt-1" style={{ color: "#6d28d9" }}>FORCE MAJEURE</span>}
+                          {fm && <span className="block text-[10px] font-bold mt-1" style={{ color: fm.color }}>{fm.short}</span>}
                         </td>
                       </tr>
                     );
@@ -316,6 +341,7 @@ export default function OrderTracking() {
               </div>
             </div>
           </div>
+          )}
         </main>
       </div>
 

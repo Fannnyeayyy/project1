@@ -3,10 +3,12 @@
  *   GET  /api/tracking                    → daftar SJ (filter: direction, status, driverId, from=YYYY-MM-DD)
  *   GET  /api/tracking/drivers            → akun driver
  *   GET  /api/tracking/stock/:productId   → stok gudang: tersedia, sudah dipesan SJ lain, bebas
+ *   GET  /api/tracking/kpi/drivers        → KPI driver (from, to = YYYY-MM-DD, tanggal SJ selesai)
  *   GET  /api/tracking/:id                → 1 SJ lengkap: tujuan, semua SKU, riwayat
  *   POST /api/tracking                    → buat SJ Sell Out (admin)  { driverId, vehiclePlate, notes, stops: [...] }
  *   PUT  /api/tracking/:id/assign         → pilih / ganti driver & truk sebelum SJ diterima (admin)
  *   POST /api/tracking/:id/cancel         → batalkan SJ (admin)  { note }
+ *   POST /api/tracking/:id/fm             → putuskan force majeure (admin)  { approve: true|false, note }
  * SJ Sell In dibuat otomatis dari pesanan Leadtime (lihat sj.service.js).
  */
 const express = require('express');
@@ -31,6 +33,10 @@ router.get('/drivers', async (req, res) => {
 
 router.get('/stock/:productId', async (req, res) => {
   try { res.json({ success: true, data: await repo.stockInfo(parseInt(req.params.productId)) }); } catch (e) { fail(res, e); }
+});
+
+router.get('/kpi/drivers', async (req, res) => {
+  try { res.json({ success: true, data: await sj.driverKpi(req.query) }); } catch (e) { fail(res, e); }
 });
 
 router.get('/:id', async (req, res) => {
@@ -59,6 +65,13 @@ router.post('/:id/cancel', admin, async (req, res) => {
   try {
     const { note, restored } = await sj.cancelSJ(req.params.id, req.body.note, req.user);
     res.json({ success: true, message: `Surat jalan dibatalkan${restored ? ` · ${restored} karton kembali ke stok` : ''}`, data: note });
+  } catch (e) { fail(res, e); }
+});
+
+router.post('/:id/fm', admin, async (req, res) => {
+  try {
+    const note = await sj.decideFM(req.params.id, req.body, req.user);
+    res.json({ success: true, message: `Force majeure ${note.sjNo} ${note.fmStatus === 'approved' ? 'disetujui' : 'ditolak'}`, data: note });
   } catch (e) { fail(res, e); }
 });
 

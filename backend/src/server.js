@@ -44,8 +44,8 @@ ensureTrackingColumns(sequelize).then(() => sequelize.sync({ alter: false })).th
     console.log(`  GET/POST /api/detail/forecast`);
     console.log(`\n[ORDER TRACKING]`);
     console.log(`  GET/POST /api/location`);
-    console.log(`  GET/POST /api/tracking (Surat Jalan) · PUT /:id/assign · POST /:id/cancel`);
-    console.log(`  GET      /api/driver/sj · POST /api/driver/sj/:id/step · /issue`);
+    console.log(`  GET/POST /api/tracking (Surat Jalan) · PUT /:id/assign · POST /:id/cancel · POST /:id/fm · GET /kpi/drivers`);
+    console.log(`  GET      /api/driver/sj · /api/driver/kpi · POST /api/driver/sj/:id/step · /issue · /eta · /fm`);
   });
 }).catch(err => {
   console.error('[ERROR] Database sync failed:', err);

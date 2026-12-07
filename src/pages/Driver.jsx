@@ -6,23 +6,25 @@
  *                          Load Goods (qty per SKU) → Verify SJ (bersama petugas) → Start Trip →
  *                          Check In di tiap tujuan (GPS) → Unload & Inspect per SKU (diterima / kurang / rusak + penerima)
  *   - Report Issue       : status Delayed + catatan + foto untuk admin (tetap bisa lanjut)
- *   - History            : SJ yang sudah selesai / dibatalkan
+ *   - Change ETA         : kalau akan telat, ETA tujuan yang sedang dituju dimundurkan (maks. 7 hari dari ETA awal) → merah
+ *   - Force Majeure      : bencana / jalan ditutup → diajukan ke admin; kalau disetujui, telatnya tidak dihitung di KPI
+ *   - History            : SJ yang sudah selesai / dibatalkan + KPI driver 90 hari terakhir
  * Daftar SJ refresh otomatis tiap 30 detik.
  */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight, CheckCircle2, X, Navigation,
-  ClipboardList, History as HistoryIcon, ClipboardCheck, Inbox,
+  ClipboardList, History as HistoryIcon, ClipboardCheck, Inbox, CalendarClock, ShieldAlert, Gauge,
 } from "lucide-react";
 import BrandMark from "../components/BrandMark";
 import StatusChip from "../components/detail/StatusChip";
 import Toast from "../components/Toast";
 import { clearSession } from "../utils/auth";
-import { getMySJ, advanceStep, reportIssue } from "../services/trackingService";
+import { getMySJ, advanceStep, reportIssue, changeEta, requestFM, getMyKpi } from "../services/trackingService";
 import {
   LAST_STEP, STEPS, NEXT_ACTION, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDayShort,
-  currentStop, isLateSJ, etaChanged,
+  currentStop, isLateSJ, etaChanged, etaWarning, fmtPctFloor, todayIso, addDaysIso, MAX_ETA_SHIFT_DAYS, FM_STATUS, lastLog,
 } from "../constants/tracking";
 import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
 import PhotoPicker from "../components/tracking/PhotoPicker";
@@ -30,6 +32,8 @@ import PhotoGallery from "../components/tracking/PhotoGallery";
 import { getGps } from "../utils/imageCompress";
 
 const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Flat tyre", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
+const ETA_PRESETS = ["Heavy traffic", "Vehicle breakdown", "Waiting to load / unload", "Road closed, taking a detour", "Bad weather"];
+const FM_PRESETS = ["Flood on the route", "Landslide, road closed", "Road closed by police / accident", "Natural disaster", "Riot / demonstration"];
 const mapsUrl = (loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(loc))}`;
 const inp = { border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", fontSize: 16, width: "100%", outline: "none", color: "#1e293b", background: "white" };
 const lbl = { fontSize: 12, fontWeight: 700, color: "#64748b", display: "block", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" };
@@ -82,18 +86,23 @@ function Place({ label, loc, highlight, extra }) {
 function SJCard({ sj, onOpen }) {
   const t = sjTotals(sj);
   const late = isLateSJ(sj);
+  const warn = etaWarning(sj);
   const delayed = sj.status === "Delayed";
   const stop = currentStop(sj) || sj.stops[sj.stops.length - 1];
+  const fm = FM_STATUS[sj.fmStatus];
   const color = delayed ? "#ef4444" : sj.status === "Cancelled" ? "#94a3b8" : sj.status?.startsWith("Delivered") ? "#10b981" : "#2563eb";
   return (
     <button onClick={() => onOpen(sj)} className="bg-white rounded-2xl p-4 text-left flex flex-col gap-3 transition-all hover:shadow-md active:scale-[0.99]"
-      style={{ border: `1px solid ${delayed || late ? "#fca5a5" : sj.trackingStep === 1 ? "#93c5fd" : "#e2e8f0"}`, boxShadow: delayed || late ? "inset 4px 0 0 #ef4444" : "none" }}>
+      style={{ border: `1px solid ${delayed || warn ? "#fca5a5" : sj.trackingStep === 1 ? "#93c5fd" : "#e2e8f0"}`, boxShadow: delayed || warn ? "inset 4px 0 0 #ef4444" : "none" }}>
       <div className="flex items-center justify-between gap-2">
         <DirectionTag direction={sj.direction} />
         <StatusChip value={sj.status} />
       </div>
       <div>
-        <p className="text-base font-bold" style={{ color: "#1e293b" }}>{sj.sjNo}</p>
+        <p className="text-base font-bold flex items-center gap-2" style={{ color: "#1e293b" }}>
+          {sj.sjNo}
+          {fm && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: fm.bg, color: fm.color }}>{fm.short}</span>}
+        </p>
         <p className="text-xs flex items-center gap-1" style={{ color: "#64748b" }}><Package size={12} /> {t.skus} SKU · {t.ordered} cartons · {sj.vehiclePlate || "—"}</p>
       </div>
       <div className="flex items-center gap-1.5 text-xs min-w-0" style={{ color: "#475569" }}>
@@ -111,7 +120,9 @@ function SJCard({ sj, onOpen }) {
           <span className="font-semibold" style={{ color: sj.trackingStep === 1 ? "#2563eb" : "#475569" }}>
             {sj.trackingStep === 1 ? "Tap to check & accept" : sj.trackingStep >= LAST_STEP ? `Fulfillment ${fmtPct(t.pct)}` : stepLabel(sj.trackingStep)}
           </span>
-          <span className="font-semibold" style={{ color: late ? "#ef4444" : "#94a3b8" }}>ETA {fmtDayShort(stop?.eta)}{late ? " · late" : ""}</span>
+          <span className="font-semibold" style={{ color: warn ? "#ef4444" : "#94a3b8" }}>
+            ETA {fmtDayShort(stop?.eta)}{late ? " · late" : warn ? " · moved" : ""}
+          </span>
         </div>
       </div>
     </button>
@@ -152,11 +163,15 @@ function ItemsList({ sj }) {
 }
 
 // ── Detail 1 SJ ─────────────────────────────────────────────────────────────
-function SJDetail({ sj, onClose, onNext, onIssue, history }) {
+function SJDetail({ sj, onClose, onNext, onIssue, onEta, onFm, history }) {
   const next = sj.trackingStep + 1;
   const stop = currentStop(sj);
   const t = sjTotals(sj);
-  const lastIssue = [...(sj.logs || [])].reverse().find((l) => l.event === "issue");
+  const lastIssue = lastLog(sj, "issue");
+  const lastFm = lastLog(sj, "fm");
+  const fm = FM_STATUS[sj.fmStatus];
+  const canEta = stop && stop.status === "pending" && addDaysIso(stop.etaOriginal || stop.eta, MAX_ETA_SHIFT_DAYS) > stop.eta;
+  const canFm = sj.fmStatus === "none" || sj.fmStatus === "rejected";
   const action = next === 6 ? `Check In at ${stop?.destination?.name}` : next === 7 ? `Unload & Inspect at ${stop?.destination?.name}` : NEXT_ACTION[next];
 
   return (
@@ -180,6 +195,16 @@ function SJDetail({ sj, onClose, onNext, onIssue, history }) {
           </div>
         )}
 
+        {fm && (
+          <div className="flex gap-2 p-3 rounded-xl text-sm" style={{ background: fm.bg, color: fm.color }}>
+            <ShieldAlert size={16} className="shrink-0 mt-0.5" />
+            <span>
+              <strong>{fm.label}</strong>{sj.fmStatus === "requested" ? " — waiting for the admin." : sj.fmStatus === "approved" ? " — this delay won't count against your KPI." : ""}
+              <span className="block text-xs mt-0.5" style={{ opacity: 0.85 }}>{sj.fmReason}{sj.fmStatus === "rejected" && lastFm?.note ? ` · Admin: ${lastFm.note}` : ""}</span>
+            </span>
+          </div>
+        )}
+
         {!history && next < LAST_STEP && (
           <div className="flex flex-col gap-2">
             <button onClick={() => onNext(sj)} className="w-full py-3.5 rounded-xl text-base font-bold text-white flex items-center justify-center gap-2 active:scale-[0.99]"
@@ -187,10 +212,20 @@ function SJDetail({ sj, onClose, onNext, onIssue, history }) {
               {next === 2 ? <ClipboardCheck size={18} /> : <Truck size={18} />} {action}
             </button>
             {sj.trackingStep >= 2 && (
-              <button onClick={() => onIssue(sj)} className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
-                style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
-                <AlertTriangle size={15} /> Report Issue
-              </button>
+              <div className="grid grid-cols-3 gap-2">
+                <button onClick={() => onIssue(sj)} className="py-2.5 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1"
+                  style={{ color: "#ef4444", background: "white", border: "1px solid #fecaca" }}>
+                  <AlertTriangle size={16} /> Report Issue
+                </button>
+                <button onClick={() => onEta(sj)} disabled={!canEta} className="py-2.5 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1 disabled:opacity-40"
+                  style={{ color: "#b45309", background: "white", border: "1px solid #fde68a" }} title={canEta ? "" : "Already checked in, or ETA already moved 7 days"}>
+                  <CalendarClock size={16} /> Change ETA
+                </button>
+                <button onClick={() => onFm(sj)} disabled={!canFm} className="py-2.5 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-1 disabled:opacity-40"
+                  style={{ color: "#6d28d9", background: "white", border: "1px solid #ddd6fe" }}>
+                  <ShieldAlert size={16} /> Force Majeure
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -202,7 +237,7 @@ function SJDetail({ sj, onClose, onNext, onIssue, history }) {
             <Place key={s.id} label={sj.stops.length > 1 ? `Stop ${i + 1}` : "Deliver to"} loc={s.destination}
               highlight={!history && sj.trackingStep >= 5 && stop?.id === s.id}
               extra={(
-                <p className="text-xs font-semibold" style={{ color: s.status === "done" ? "#059669" : "#64748b" }}>
+                <p className="text-xs font-semibold" style={{ color: s.status === "done" ? "#059669" : etaChanged(s) || (!history && s.eta < todayIso()) ? "#ef4444" : "#64748b" }}>
                   {s.status === "done" ? `Done · received by ${s.receivedBy}` : `ETA ${fmtDay(s.eta)}`}
                   {etaChanged(s) && <span style={{ color: "#94a3b8" }}> (was {fmtDayShort(s.etaOriginal)})</span>}
                 </p>
@@ -476,6 +511,145 @@ function IssueForm({ sj, onCancel, onDone }) {
   );
 }
 
+// Mundurkan ETA tujuan yang sedang dituju (maks. 7 hari dari ETA awal). Tujuan berikutnya ikut mundur kalau perlu.
+function EtaForm({ sj, onCancel, onDone }) {
+  const stop = currentStop(sj);
+  const original = stop.etaOriginal || stop.eta;
+  const min = [addDaysIso(stop.eta, 1), todayIso()].sort().pop();
+  const max = addDaysIso(original, MAX_ETA_SHIFT_DAYS);
+  const [eta, setEta] = useState(min <= max ? min : "");
+  const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const quick = [1, 2, 3].map((n) => addDaysIso(stop.eta, n)).filter((d) => d >= min && d <= max);
+
+  const submit = async () => {
+    if (!eta) return setError("Pick the new ETA");
+    if (!note.trim()) return setError("Tell the admin why");
+    setSaving(true);
+    const gps = await getGps(5000);
+    const res = await changeEta(sj.id, { eta, note: note.trim(), photos, ...(gps || {}) });
+    setSaving(false);
+    if (!res.success) return setError(res.message);
+    onDone(res.message);
+  };
+
+  return (
+    <Sheet title="Change ETA" onClose={onCancel}>
+      <div className="flex flex-col gap-4">
+        <div className="p-3 rounded-xl text-sm" style={{ background: "#fffbeb", color: "#92400e" }}>
+          <p className="font-semibold">{stop.destination?.name}</p>
+          <p className="text-xs mt-0.5">
+            Now <strong>{fmtDay(stop.eta)}</strong>{etaChanged(stop) ? ` (first ETA ${fmtDay(original)})` : ""} · latest allowed <strong>{fmtDay(max)}</strong>
+          </p>
+          <p className="text-xs mt-1">The SJ turns <strong style={{ color: "#ef4444" }}>red</strong> for the admin. Lateness still counts in your KPI unless a force majeure is approved.</p>
+        </div>
+        {min > max ? (
+          <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>The ETA has already been moved the maximum {MAX_ETA_SHIFT_DAYS} days. Contact the admin.</p>
+        ) : (
+          <>
+            <div>
+              <label style={lbl}>New ETA</label>
+              {quick.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {quick.map((d, i) => (
+                    <button key={d} onClick={() => { setEta(d); setError(""); }} className="text-xs font-semibold px-3 py-1.5 rounded-full"
+                      style={eta === d ? { background: "#d97706", color: "white" } : { background: "#fef3c7", color: "#92400e" }}>+{i + 1} day{i ? "s" : ""} · {fmtDayShort(d)}</button>
+                  ))}
+                </div>
+              )}
+              <input type="date" value={eta} min={min} max={max} onChange={(e) => { setEta(e.target.value); setError(""); }} style={inp} />
+            </div>
+            <div>
+              <label style={lbl}>Reason (required)</label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {ETA_PRESETS.map((p) => (
+                  <button key={p} onClick={() => { setNote(p); setError(""); }} className="text-xs font-semibold px-3 py-1.5 rounded-full"
+                    style={note === p ? { background: "#d97706", color: "white" } : { background: "#f8fafc", color: "#475569", border: "1px solid #e2e8f0" }}>{p}</button>
+                ))}
+              </div>
+              <textarea value={note} onChange={(e) => { setNote(e.target.value); setError(""); }} rows={2} maxLength={400} placeholder="Why will you be late?" style={{ ...inp, resize: "vertical" }} />
+            </div>
+            <PhotoPicker value={photos} onChange={setPhotos} label="Photo (optional)" />
+            {error && <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
+            <button onClick={submit} disabled={saving} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "#d97706" }}>
+              {saving ? "Saving..." : `Move ETA to ${eta ? fmtDayShort(eta) : "…"}`}
+            </button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+// Ajukan force majeure ke admin
+function FmForm({ sj, onCancel, onDone }) {
+  const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!note.trim()) return setError("Describe what happened");
+    setSaving(true);
+    const gps = await getGps(5000);
+    const res = await requestFM(sj.id, { note: note.trim(), photos, ...(gps || {}) });
+    setSaving(false);
+    if (!res.success) return setError(res.message);
+    onDone(res.message);
+  };
+
+  return (
+    <Sheet title="Request Force Majeure" onClose={onCancel}>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm" style={{ color: "#64748b" }}>
+          Only for events outside your control (flood, landslide, road closed by police, disaster). If the admin <strong style={{ color: "#6d28d9" }}>approves</strong>,
+          the delay of {sj.sjNo} won't count against your on-time KPI. Normal traffic or a breakdown is not force majeure — use <em>Change ETA</em>.
+        </p>
+        {sj.fmStatus === "rejected" && <p className="text-xs font-semibold" style={{ color: "#475569" }}>Your previous request was rejected. You can send a new one with more details.</p>}
+        <div className="flex flex-wrap gap-2">
+          {FM_PRESETS.map((p) => (
+            <button key={p} onClick={() => { setNote(p); setError(""); }} className="text-xs font-semibold px-3 py-1.5 rounded-full"
+              style={note === p ? { background: "#7c3aed", color: "white" } : { background: "#f5f3ff", color: "#6d28d9" }}>{p}</button>
+          ))}
+        </div>
+        <textarea value={note} onChange={(e) => { setNote(e.target.value); setError(""); }} rows={3} maxLength={500}
+          placeholder="Where and what happened?" style={{ ...inp, resize: "vertical" }} />
+        <PhotoPicker value={photos} onChange={setPhotos} label="Photo as proof (strongly recommended)" />
+        {error && <p className="text-sm font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
+        <button onClick={submit} disabled={saving} className="w-full py-3.5 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "#7c3aed" }}>
+          {saving ? "Sending..." : "Send to Admin"}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+// KPI driver sendiri (tab History)
+function KpiCard({ kpi }) {
+  if (!kpi) return null;
+  const cell = (label, value, sub, color = "#1e293b") => (
+    <div className="rounded-xl p-3" style={{ background: "#f8fafc" }}>
+      <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "#64748b" }}>{label}</p>
+      <p className="text-lg font-bold" style={{ color }}>{value}</p>
+      {sub && <p className="text-[11px]" style={{ color: "#94a3b8" }}>{sub}</p>}
+    </div>
+  );
+  const ot = kpi.onTimePct;
+  return (
+    <section className="bg-white rounded-2xl p-4 flex flex-col gap-3" style={{ border: "1px solid #e2e8f0" }}>
+      <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: "#1e293b" }}><Gauge size={15} /> My KPI <span className="font-normal text-xs" style={{ color: "#94a3b8" }}>· last {kpi.days} days</span></h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {cell("On time", fmtPct(ot), `${kpi.onTime} of ${kpi.onTime + kpi.late} trips${kpi.fmExcused ? ` · ${kpi.fmExcused} FM excused` : ""}`, ot == null ? "#1e293b" : ot >= 90 ? "#059669" : ot >= 75 ? "#d97706" : "#dc2626")}
+        {cell("Fulfillment", fmtPctFloor(kpi.fulfillmentPct), `${kpi.received.toLocaleString("id-ID")} of ${kpi.ordered.toLocaleString("id-ID")} cartons`)}
+        {cell("Short / damaged", `${kpi.short} / ${kpi.damaged}`, "cartons", kpi.short || kpi.damaged ? "#c2410c" : "#1e293b")}
+        {cell("Penalty", kpi.penalty ? fmtRp(kpi.penalty) : "—", kpi.penaltyCount ? `${kpi.penaltyCount} SJ over Rp1M loss` : "no penalty", kpi.penalty ? "#dc2626" : "#1e293b")}
+      </div>
+    </section>
+  );
+}
+
 // Kelompok kartu SJ (Waiting for you / In progress / History)
 function Section({ icon, title, hint, list, onOpen }) {
   const Icon = icon;
@@ -503,14 +677,18 @@ export default function Driver() {
   const [loading, setLoading] = useState(true);
   const [stepSJ, setStepSJ] = useState(null);
   const [issueSJ, setIssueSJ] = useState(null);
+  const [etaSJ, setEtaSJ] = useState(null);
+  const [fmSJ, setFmSJ] = useState(null);
+  const [kpi, setKpi] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [toast, setToast] = useState(null);
 
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
-    const [a, h] = await Promise.all([getMySJ("active"), getMySJ("history")]);
+    const [a, h, k] = await Promise.all([getMySJ("active"), getMySJ("history"), getMyKpi(90)]);
     if (a.success) setActive(a.data);
     if (h.success) setHistory(h.data);
+    if (k.success) setKpi(k.data);
     if (!a.success && !silent) setToast({ message: a.message, type: "error" });
     if (!silent) setLoading(false);
   };
@@ -521,7 +699,7 @@ export default function Driver() {
   }, []);
 
   const done = (message) => {
-    setStepSJ(null); setIssueSJ(null);
+    setStepSJ(null); setIssueSJ(null); setEtaSJ(null); setFmSJ(null);
     setToast({ message, type: "success" });
     load();
   };
@@ -582,6 +760,7 @@ export default function Driver() {
             <Section icon={Inbox} title="Waiting for you" hint="Open a surat jalan, check its SKU, then accept it. You can run one SJ at a time." list={waiting} onOpen={(x) => setOpenId(x.id)} />
           </>
         )}
+        {tab === "history" && <KpiCard kpi={kpi} />}
         {tab === "history" && <Section icon={HistoryIcon} title="Finished & cancelled" list={history} onOpen={(x) => setOpenId(x.id)} />}
 
         {!loading && (tab === "active" ? active : history).length === 0 && (
@@ -595,9 +774,11 @@ export default function Driver() {
         )}
       </main>
 
-      {openSJ && <SJDetail sj={openSJ} history={openIsHistory} onClose={() => setOpenId(null)} onNext={setStepSJ} onIssue={setIssueSJ} />}
+      {openSJ && <SJDetail sj={openSJ} history={openIsHistory} onClose={() => setOpenId(null)} onNext={setStepSJ} onIssue={setIssueSJ} onEta={setEtaSJ} onFm={setFmSJ} />}
       {stepSJ && <StepForm sj={stepSJ} onCancel={() => setStepSJ(null)} onDone={done} />}
       {issueSJ && <IssueForm sj={issueSJ} onCancel={() => setIssueSJ(null)} onDone={done} />}
+      {etaSJ && <EtaForm sj={etaSJ} onCancel={() => setEtaSJ(null)} onDone={done} />}
+      {fmSJ && <FmForm sj={fmSJ} onCancel={() => setFmSJ(null)} onDone={done} />}
       <Toast isOpen={!!toast} message={toast?.message} type={toast?.type} onClose={() => setToast(null)} duration={3500} />
     </div>
   );

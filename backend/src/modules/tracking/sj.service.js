@@ -6,13 +6,17 @@
  *   createSellOut             : admin membuat SJ Sell Out: driver, truk, beberapa tujuan (multi-drop), banyak SKU per tujuan
  *   assignDriver / cancelSJ   : admin memilih driver (sebelum diterima) / membatalkan SJ
  *   advance / reportIssue     : alur driver per tahap (lihat utils/tracking.util.js)
+ *   changeEta                 : driver memundurkan ETA kalau akan telat (maks. 7 hari dari ETA awal) → indikator merah
+ *   requestFM / decideFM      : force majeure — driver mengajukan, admin menyetujui / menolak (disetujui = tidak dihitung KPI)
+ *   driverKpi                 : KPI driver — tepat waktu, pemenuhan, kurang/rusak, denda
+ *   applyServiceLevel         : SJ Sell Out selesai → Service Level bulan itu (kurang + rusak = lose sales)
  *
  * Item SKU = baris leadtime_deliveries (deliveryNoteId + stopId). Status & tahap item selalu disamakan dengan SJ-nya,
  * jadi tab Leadtime, Dashboard, Service Level, dan Kartu Stok tetap membaca per SKU.
  */
 const { Op } = require('sequelize');
 const User = require('../../models/user.model');
-const { LeadtimeDelivery } = require('../../models/detail.model');
+const { LeadtimeDelivery, ServiceLevelPerformance } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { Location } = require('../../models/tracking.model');
 const { DeliveryNote, DeliveryStop, DeliveryLog } = require('../../models/deliveryNote.model');
@@ -24,8 +28,11 @@ const { savePhotos } = require('../../utils/upload.util');
 const ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
 const PENALTY_THRESHOLD = 1000000; // salah kirim (kurang + rusak) di atas Rp1 juta → driver menanggung
 const PENALTY_RATE = 0.1;          // 10% dari nilai barang
+const MAX_ETA_SHIFT_DAYS = 7;      // driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
+const DONE_STATUS = ['Delivered', 'Delivered - Short'];
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
+const addDaysIso = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDay(d); };
 const isoDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 class SJError extends Error { constructor(message, code = 422) { super(message); this.code = code; } }
 
@@ -409,6 +416,7 @@ const finishSJ = async (note, user, at = new Date()) => {
   });
   await syncItems(note);
   if (note.direction === 'inbound') for (const it of items) await repo.applyStock(it, user); // stok + qty diterima baik
+  if (note.direction === 'outbound') await applyServiceLevel(items, at);
   const pct = ordered ? ((received / ordered) * 100).toFixed(1) : '0';
   await log(note, user, {
     event: 'step', step: LAST_STEP, label: stepLabel(LAST_STEP), qty: received,
@@ -430,6 +438,152 @@ const reportIssue = async (id, driver, body, gps = {}) => {
   return getFull(note.id);
 };
 
+// ══════════════════════ SERVICE LEVEL ══════════════════════
+// SJ Sell Out selesai → baris Service Level (channel + SKU + bulan selesai):
+//   totalSales += qty dipesan, actualSales += qty diterima customer → kurang + rusak otomatis jadi lose sales
+const applyServiceLevel = async (items, at = new Date()) => {
+  const periodDate = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-01`;
+  for (const it of items) {
+    if (!it.account) continue;
+    const where = { account: it.account, productId: it.productId, periodDate };
+    const row = await ServiceLevelPerformance.findOne({ where });
+    const total = (row?.totalSales || 0) + it.qtyOrder;
+    const actual = Math.min(total, (row?.actualSales || 0) + (it.qtyReceived || 0));
+    const data = { totalSales: total, actualSales: actual, loseSales: total - actual, performance: total > 0 ? Number(((actual / total) * 100).toFixed(2)) : 0 };
+    if (row) await row.update(data);
+    else await ServiceLevelPerformance.create({ ...where, brandId: it.brandId, subBrandId: it.subBrandId, ...data });
+  }
+};
+
+// ══════════════════════ ETA & FORCE MAJEURE ══════════════════════
+// Driver memundurkan ETA tujuan yang sedang dituju. Tujuan sesudahnya ikut mundur supaya urutan rute tetap benar.
+const changeEta = async (id, driver, body, gps = {}) => {
+  const note = await getFull(id);
+  if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
+  if (!ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  if (note.trackingStep < 2) throw new SJError('Terima SJ dulu sebelum mengubah ETA', 400);
+  const stop = currentStop(note);
+  if (!stop) throw new SJError('Semua tujuan sudah selesai', 400);
+  if (stop.status === 'arrived') throw new SJError('Sudah check in di tujuan ini, ETA tidak bisa diubah', 400);
+  const eta = String(body.eta || '').slice(0, 10);
+  const max = addDaysIso(stop.etaOriginal || stop.eta, MAX_ETA_SHIFT_DAYS);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) throw new SJError('Pilih tanggal ETA baru');
+  if (eta < isoDay()) throw new SJError('ETA baru tidak boleh sebelum hari ini');
+  if (eta <= stop.eta) throw new SJError(`ETA baru harus setelah ETA sekarang (${stop.eta})`);
+  if (eta > max) throw new SJError(`ETA maksimal mundur ${MAX_ETA_SHIFT_DAYS} hari dari ETA awal (paling lambat ${max})`);
+  const reason = String(body.note || '').trim();
+  if (!reason) throw new SJError('Alasan perubahan ETA wajib diisi');
+
+  const old = stop.eta;
+  await stop.update({ eta, etaOriginal: stop.etaOriginal || old });
+  for (const s of note.stops.filter((x) => x.seq > stop.seq && x.status !== 'done' && x.eta < eta)) {
+    await s.update({ eta, etaOriginal: s.etaOriginal || s.eta });
+  }
+  await note.update({ status: 'Delayed' });
+  await syncItems(note);
+  await log(note, driver, {
+    event: 'eta', step: note.trackingStep, stopId: stop.id, label: 'ETA Updated',
+    note: `${stop.destination?.name}: ${old} → ${eta} · ${reason.slice(0, 400)}`, photos: savePhotos(body.photos), ...gps,
+  });
+  return getFull(note.id);
+};
+
+// Force majeure (bencana, jalan ditutup, dll.): driver mengajukan, admin memutuskan.
+// Disetujui → keterlambatan SJ ini tidak dihitung pelanggaran di KPI driver.
+const requestFM = async (id, driver, body, gps = {}) => {
+  const note = await DeliveryNote.findByPk(id);
+  if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
+  if (!ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  if (note.trackingStep < 2) throw new SJError('Terima SJ dulu sebelum mengajukan force majeure', 400);
+  if (note.fmStatus === 'requested') throw new SJError('Pengajuan force majeure masih menunggu keputusan admin', 409);
+  if (note.fmStatus === 'approved') throw new SJError('Force majeure SJ ini sudah disetujui', 409);
+  const reason = String(body.note || '').trim();
+  if (!reason) throw new SJError('Jelaskan kejadiannya');
+  await note.update({ fmStatus: 'requested', fmReason: reason.slice(0, 500), status: 'Delayed' });
+  await syncItems(note);
+  await log(note, driver, { event: 'fm', step: note.trackingStep, label: 'Force Majeure Requested', note: reason.slice(0, 500), photos: savePhotos(body.photos), ...gps });
+  return getFull(note.id);
+};
+
+const decideFM = async (id, body, user) => {
+  const note = await DeliveryNote.findByPk(id);
+  if (!note) throw new SJError('Surat jalan tidak ditemukan', 404);
+  if (note.fmStatus !== 'requested') throw new SJError('Tidak ada pengajuan force majeure yang menunggu', 400);
+  const approve = body.approve === true || body.approve === 'true';
+  const text = String(body.note || '').trim();
+  if (!approve && !text) throw new SJError('Alasan penolakan wajib diisi');
+  await note.update({ fmStatus: approve ? 'approved' : 'rejected' });
+  await log(note, user, {
+    event: 'fm', step: note.trackingStep, label: approve ? 'Force Majeure Approved' : 'Force Majeure Rejected',
+    note: [approve ? 'Tidak dihitung pelanggaran KPI' : null, text || null].filter(Boolean).join(' · '),
+  });
+  return getFull(note.id);
+};
+
+// ══════════════════════ KPI DRIVER ══════════════════════
+// Dihitung dari SJ yang SELESAI dalam periode (tanggal selesai):
+//   tepat waktu  = semua tujuan di-check in paling lambat di ETA AWAL (bukan ETA yang sudah dimundurkan)
+//   force majeure disetujui → tidak dihitung di persentase tepat waktu
+//   pemenuhan    = qty diterima / qty SJ; kurang = tanggung jawab driver; rusak = lose sales; denda dari SJ
+const driverKpi = async ({ from, to, driverId } = {}) => {
+  const where = { status: { [Op.in]: DONE_STATUS }, driverId: { [Op.ne]: null } };
+  if (driverId) where.driverId = parseInt(driverId);
+  if (from || to) {
+    where.completedAt = {};
+    if (from) where.completedAt[Op.gte] = new Date(`${from}T00:00:00`);
+    if (to) where.completedAt[Op.lte] = new Date(`${to}T23:59:59`);
+  }
+  const [notes, drivers, active] = await Promise.all([
+    DeliveryNote.findAll({
+      where,
+      attributes: ['id', 'driverId', 'direction', 'status', 'fmStatus', 'lossValue', 'penalty', 'completedAt'],
+      include: [
+        { model: DeliveryStop, as: 'stops', attributes: ['id', 'eta', 'etaOriginal', 'arrivedAt'] },
+        { model: LeadtimeDelivery, as: 'items', attributes: ['id', 'qtyOrder', 'qtyReceived', 'qtyShort', 'qtyDamaged'] },
+      ],
+    }),
+    User.findAll({ where: { role: 'driver', ...(driverId ? { id: parseInt(driverId) } : {}) }, attributes: ['id', 'username'], order: [['username', 'ASC']] }),
+    DeliveryNote.findAll({ where: { status: { [Op.in]: ACTIVE_SJ_STATUS }, driverId: { [Op.ne]: null } }, attributes: ['driverId', 'trackingStep', 'fmStatus'] }),
+  ]);
+  const blank = (d) => ({
+    driverId: d.id, username: d.username, trips: 0, sellIn: 0, sellOut: 0, onTime: 0, late: 0, fmExcused: 0, etaChanged: 0,
+    ordered: 0, received: 0, short: 0, damaged: 0, lossValue: 0, penalty: 0, penaltyCount: 0,
+    activeSJ: 0, waitingSJ: 0, fmPending: 0,
+  });
+  const byId = new Map(drivers.map((d) => [d.id, blank(d)]));
+  for (const n of notes) {
+    const k = byId.get(n.driverId);
+    if (!k) continue;
+    k.trips += 1;
+    k[n.direction === 'inbound' ? 'sellIn' : 'sellOut'] += 1;
+    const late = n.stops.some((s) => !s.arrivedAt || isoDay(new Date(s.arrivedAt)) > (s.etaOriginal || s.eta));
+    if (n.stops.some((s) => s.etaOriginal && s.eta !== s.etaOriginal)) k.etaChanged += 1;
+    if (n.fmStatus === 'approved') k.fmExcused += 1;
+    else if (late) k.late += 1;
+    else k.onTime += 1;
+    for (const it of n.items) {
+      k.ordered += it.qtyOrder; k.received += it.qtyReceived || 0; k.short += it.qtyShort || 0; k.damaged += it.qtyDamaged || 0;
+    }
+    k.lossValue += Number(n.lossValue || 0);
+    k.penalty += Number(n.penalty || 0);
+    if (Number(n.penalty) > 0) k.penaltyCount += 1;
+  }
+  for (const a of active) {
+    const k = byId.get(a.driverId);
+    if (!k) continue;
+    if (a.trackingStep >= 2) k.activeSJ += 1; else k.waitingSJ += 1;
+    if (a.fmStatus === 'requested') k.fmPending += 1;
+  }
+  return [...byId.values()].map((k) => {
+    const counted = k.onTime + k.late;
+    return {
+      ...k,
+      onTimePct: counted ? Number(((k.onTime / counted) * 100).toFixed(1)) : null,
+      fulfillmentPct: k.ordered ? Number(((k.received / k.ordered) * 100).toFixed(2)) : null,
+    };
+  });
+};
+
 // SJ milik driver: active = belum selesai (termasuk yang menunggu diterima), history = selesai / batal
 const driverList = async (driverId, scope) => (await DeliveryNote.findAll({
   where: {
@@ -442,5 +596,6 @@ const driverList = async (driverId, scope) => (await DeliveryNote.findAll({
 
 module.exports = {
   SJError, getFull, list, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
-  advance, finishSJ, reportIssue, driverList, syncItems, PENALTY_THRESHOLD, PENALTY_RATE,
+  advance, finishSJ, reportIssue, driverList, syncItems, changeEta, requestFM, decideFM, driverKpi, applyServiceLevel,
+  PENALTY_THRESHOLD, PENALTY_RATE, MAX_ETA_SHIFT_DAYS,
 };

@@ -3,6 +3,9 @@
  *   GET  /api/driver/sj?scope=active|history
  *   POST /api/driver/sj/:id/step   { step, items: [...], checkerName, receivedBy, note, photos[], latitude, longitude }
  *   POST /api/driver/sj/:id/issue  { note, photos[], latitude, longitude }  → Lapor Kendala (status Delayed)
+ *   POST /api/driver/sj/:id/eta    { eta, note, photos[] }  → mundurkan ETA (maks. 7 hari dari ETA awal)
+ *   POST /api/driver/sj/:id/fm     { note, photos[] }       → ajukan force majeure (diputuskan admin)
+ *   GET  /api/driver/kpi?days=90   → KPI driver sendiri
  * Tahapan & aturannya ada di sj.service.js.
  */
 const express = require('express');
@@ -40,6 +43,28 @@ router.post('/sj/:id/issue', async (req, res) => {
     if (photoError) return res.status(422).json({ success: false, message: photoError });
     const note = await sj.reportIssue(req.params.id, req.user, req.body, readGps(req.body));
     res.json({ success: true, message: 'Kendala terkirim ke admin', data: note });
+  } catch (e) { fail(res, e); }
+});
+
+// Ganti ETA & force majeure: format sama dengan Lapor Kendala
+const withPhotos = (fn, message) => async (req, res) => {
+  try {
+    const photoError = checkPhotos(req.body.photos);
+    if (photoError) return res.status(422).json({ success: false, message: photoError });
+    const note = await fn(req.params.id, req.user, req.body, readGps(req.body));
+    res.json({ success: true, message, data: note });
+  } catch (e) { fail(res, e); }
+};
+router.post('/sj/:id/eta', withPhotos(sj.changeEta, 'ETA baru tersimpan, admin sudah bisa melihat'));
+router.post('/sj/:id/fm', withPhotos(sj.requestFM, 'Pengajuan force majeure terkirim ke admin'));
+
+router.get('/kpi', async (req, res) => {
+  try {
+    const days = Math.min(Math.max(parseInt(req.query.days) || 90, 1), 365);
+    const from = new Date(); from.setDate(from.getDate() - days + 1);
+    const pad = (n) => String(n).padStart(2, '0');
+    const [row] = await sj.driverKpi({ driverId: req.user.id, from: `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}` });
+    res.json({ success: true, data: { ...row, days } });
   } catch (e) { fail(res, e); }
 });
 

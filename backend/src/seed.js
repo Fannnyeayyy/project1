@@ -893,9 +893,22 @@ async function main() {
   const otwNote = notes.find((n) => !n._drop && n.direction === 'inbound' && n.trackingStep === 5 && n.status === 'On Process');
   if (otwNote) {
     otwNote.status = 'Delayed';
-    otwNote.notes = 'Ban truk bocor di tol Solo–Kertosono, sedang diganti';
+    otwNote.notes = 'Banjir di jalur Pantura, truk tertahan sejak pagi';
     const dv = drivers.find((x) => x.id === otwNote.driverId);
-    addLog(otwNote, clampNow(new Date(NOW.getTime() - 2 * H), 70), { event: 'issue', step: 5, label: 'Issue Reported', note: otwNote.notes, userId: dv.id, username: dv.username, latitude: -7.5361, longitude: 111.6553, accuracy: 18 });
+    addLog(otwNote, clampNow(new Date(NOW.getTime() - 2 * H), 70), { event: 'issue', step: 5, label: 'Issue Reported', note: otwNote.notes, userId: dv.id, username: dv.username, latitude: -6.9175, longitude: 109.1253, accuracy: 18 });
+  }
+  // Contoh force majeure yang MENUNGGU keputusan admin: truk di jalan kena banjir, ETA dimundurkan 2 hari
+  const fmNote = notes.find((n) => !n._drop && n !== otwNote && n.direction === 'inbound' && n.trackingStep >= 2 && n.trackingStep <= 5 && n.status === 'On Process' && n.fmStatus === 'none') || otwNote;
+  if (fmNote) {
+    const st = fmNote._stops[0];
+    const dv = drivers.find((x) => x.id === fmNote.driverId);
+    const by2 = { userId: dv.id, username: dv.username };
+    const old = st.eta;
+    st.eta = iso(addDays(new Date(`${old}T12:00:00`), 2));
+    fmNote.status = 'Delayed'; fmNote.fmStatus = 'requested'; fmNote.fmReason = 'Banjir di jalur Pantura, jalan ditutup polisi';
+    for (const it of fmNote._items) it.status = 'Delayed';
+    addLog(fmNote, clampNow(new Date(NOW.getTime() - 3 * H), 75), { event: 'eta', step: fmNote.trackingStep, stopId: st.id, label: 'ETA Updated', note: `${warehouse.name}: ${old} → ${st.eta} · Banjir, menunggu air surut`, ...by2 });
+    addLog(fmNote, clampNow(new Date(NOW.getTime() - 2.5 * H), 74), { event: 'fm', step: fmNote.trackingStep, label: 'Force Majeure Requested', note: fmNote.fmReason, ...by2, latitude: -6.9175, longitude: 109.1253, accuracy: 22 });
   }
 
   // Samakan item dengan SJ-nya, lalu simpan

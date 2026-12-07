@@ -2,28 +2,30 @@
  * ShipmentDetail.jsx — panel detail 1 SURAT JALAN di halaman Order Tracking.
  * Isi: tahap, driver & truk, tiap tujuan (ETA, status, penerima) beserta SEMUA SKU-nya (qty SJ, dimuat, diterima,
  * kurang, rusak, % pemenuhan), kerugian & denda, batch FEFO, foto, dan riwayat.
- * Admin: pilih/ganti driver (sebelum SJ diterima) dan batalkan SJ.
+ * Admin: pilih/ganti driver (sebelum SJ diterima), setujui / tolak force majeure, dan batalkan SJ.
+ * ETA yang dimundurkan driver atau sudah lewat ditandai merah.
  */
 import { useEffect, useState } from "react";
-import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, Clock } from "lucide-react";
+import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, ShieldAlert, CalendarClock } from "lucide-react";
 import StatusChip from "../detail/StatusChip";
 import { StepProgress, Timeline, DirectionTag } from "./TrackingTimeline";
 import PhotoGallery from "./PhotoGallery";
-import { getTrackingDetail, cancelShipment, assignDriver, getDrivers } from "../../services/trackingService";
+import { getTrackingDetail, cancelShipment, assignDriver, getDrivers, decideFM } from "../../services/trackingService";
 import {
-  LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isActiveSJ, isLateSJ, etaChanged,
+  LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isActiveSJ, isLateSJ, etaChanged, isEtaPushed,
+  todayIso, FM_STATUS, lastLog,
 } from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
 
 const th = "px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-right";
 const td = "px-3 py-2 text-sm text-right";
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 function StopBlock({ stop, items, direction, index, total }) {
   const late = stop.status !== "done" && stop.eta < todayIso();
+  const moved = stop.status !== "done" && etaChanged(stop);
   const t = sjTotals({ items });
   return (
-    <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${late ? "#fecaca" : "#e2e8f0"}` }}>
+    <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${late || moved ? "#fecaca" : "#e2e8f0"}` }}>
       <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2" style={{ background: "#f8fafc" }}>
         <div className="flex gap-2.5 min-w-0">
           <MapPin size={16} className="shrink-0 mt-0.5" style={{ color: stop.status === "done" ? "#10b981" : "#94a3b8" }} />
@@ -39,7 +41,7 @@ function StopBlock({ stop, items, direction, index, total }) {
           </div>
         </div>
         <div className="text-right text-xs">
-          <p style={{ color: late ? "#dc2626" : "#475569" }} className="font-semibold">ETA {fmtDay(stop.eta)}{late ? " · late" : ""}</p>
+          <p style={{ color: late || moved ? "#dc2626" : "#475569" }} className="font-semibold">ETA {fmtDay(stop.eta)}{late ? " · late" : moved ? " · moved" : ""}</p>
           {etaChanged(stop) && <p style={{ color: "#94a3b8" }}>was <s>{fmtDay(stop.etaOriginal)}</s></p>}
           <p style={{ color: stop.status === "done" ? "#059669" : stop.status === "arrived" ? "#2563eb" : "#94a3b8" }} className="font-semibold mt-0.5">
             {stop.status === "done" ? `Done ${fmtDateTime(stop.doneAt)}` : stop.status === "arrived" ? `Arrived ${fmtDateTime(stop.arrivedAt)}` : "Not arrived"}
@@ -111,7 +113,7 @@ const inp = { border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 10px",
 export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [drivers, setDrivers] = useState([]);
-  const [panel, setPanel] = useState(null); // "cancel" | "assign"
+  const [panel, setPanel] = useState(null); // "cancel" | "assign" | "fmReject"
   const [reason, setReason] = useState("");
   const [assign, setAssign] = useState({ driverId: "", vehiclePlate: "" });
   const [error, setError] = useState("");
@@ -134,6 +136,10 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
   const active = isActiveSJ(data);
   const t = sjTotals(data);
   const late = isLateSJ(data);
+  const moved = isEtaPushed(data);
+  const fm = FM_STATUS[data?.fmStatus];
+  const fmLog = lastLog(data, "fm");
+  const problem = [...(data?.logs || [])].reverse().find((l) => l.event === "issue" || l.event === "eta");
 
   const run = async (fn) => {
     setSaving(true);
@@ -144,6 +150,10 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
     onChanged?.(res.message);
   };
   const doCancel = () => (reason.trim() ? run(() => cancelShipment(id, reason.trim())) : setError("Write the reason"));
+  const doFm = (approve) => {
+    if (!approve && !reason.trim()) return setError("Write why it is rejected");
+    run(() => decideFM(id, approve, reason.trim()));
+  };
   const doAssign = () => {
     if (!assign.driverId) return setError("Choose a driver");
     if (!assign.vehiclePlate.trim()) return setError("Fill in the truck plate number");
@@ -172,14 +182,52 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
               <StatusChip value={data.status} />
               <span className="text-xs" style={{ color: "#64748b" }}>Step {data.trackingStep}/{LAST_STEP} · {stepLabel(data.trackingStep)}</span>
               {late && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#dc2626" }}>PAST ETA</span>}
-              {data.fmStatus === "approved" && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#ede9fe", color: "#6d28d9" }}>FORCE MAJEURE</span>}
+              {moved && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#dc2626" }}>ETA MOVED</span>}
+              {fm && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: fm.bg, color: fm.color }}>{fm.short}</span>}
             </div>
 
             <StepProgress step={data.trackingStep} cancelled={data.status === "Cancelled"} />
 
-            {data.status === "Delayed" && data.notes && (
+            {data.status === "Delayed" && (problem || data.notes) && (
               <div className="flex gap-2 p-3 rounded-lg text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
-                <AlertTriangle size={16} className="shrink-0 mt-0.5" /> <span>{data.notes}</span>
+                {problem?.event === "eta" ? <CalendarClock size={16} className="shrink-0 mt-0.5" /> : <AlertTriangle size={16} className="shrink-0 mt-0.5" />}
+                <span>{problem ? <><strong>{problem.label}</strong> by {problem.username} · {fmtDateTime(problem.createdAt)}<br />{problem.note}</> : data.notes}</span>
+              </div>
+            )}
+
+            {/* Force majeure: driver mengajukan → admin memutuskan */}
+            {fm && (
+              <div className="rounded-xl p-4 flex flex-col gap-3" style={{ background: fm.bg, border: `1px solid ${fm.color}33` }}>
+                <div className="flex gap-2 text-sm" style={{ color: fm.color }}>
+                  <ShieldAlert size={16} className="shrink-0 mt-0.5" />
+                  <span>
+                    <strong>{fm.label}</strong>
+                    {data.fmStatus === "approved" && " — this delay is not counted in the driver's on-time KPI"}
+                    <span className="block mt-0.5" style={{ color: "#334155" }}>{data.fmReason}</span>
+                    {fmLog && data.fmStatus !== "requested" && fmLog.note && <span className="block text-xs mt-0.5" style={{ color: "#64748b" }}>{fmLog.username}: {fmLog.note}</span>}
+                  </span>
+                </div>
+                {isAdmin && data.fmStatus === "requested" && panel !== "fmReject" && (
+                  <div className="flex gap-2">
+                    <button onClick={() => { setPanel("fmReject"); setReason(""); setError(""); }} className="flex-1 py-2 rounded-lg text-sm font-semibold"
+                      style={{ background: "white", color: "#475569", border: "1px solid #cbd5e1" }}>Reject</button>
+                    <button onClick={() => doFm(true)} disabled={saving} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+                      style={{ background: "#7c3aed" }}>{saving ? "Saving..." : "Approve force majeure"}</button>
+                  </div>
+                )}
+                {panel === "fmReject" && (
+                  <div className="flex flex-col gap-2">
+                    <textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(""); }} rows={2} maxLength={500}
+                      placeholder="Why is it not force majeure? (e.g. normal traffic, the driver's own fault)" className="w-full rounded-lg p-2.5 text-sm outline-none" style={{ border: "1px solid #cbd5e1" }} />
+                    {error && <p className="text-xs font-semibold" style={{ color: "#ef4444" }}>{error}</p>}
+                    <div className="flex gap-2">
+                      <button onClick={() => setPanel(null)} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "white", color: "#64748b", border: "1px solid #e2e8f0" }}>Back</button>
+                      <button onClick={() => doFm(false)} disabled={saving} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: "#475569" }}>
+                        {saving ? "Saving..." : "Reject"}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -247,13 +295,6 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                   items={data.items.filter((it) => it.stopId === s.id)} />
               ))}
             </div>
-
-            {data.fmStatus !== "none" && (
-              <div className="flex gap-2 p-3 rounded-lg text-sm" style={{ background: "#f5f3ff", color: "#5b21b6" }}>
-                <Clock size={16} className="shrink-0 mt-0.5" />
-                <span><strong>Force majeure {data.fmStatus}:</strong> {data.fmReason}</span>
-              </div>
-            )}
 
             <PhotoGallery logs={data.logs} />
 

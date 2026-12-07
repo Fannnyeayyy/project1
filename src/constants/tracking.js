@@ -37,13 +37,29 @@ export const DIRECTION = Object.fromEntries(DIRECTIONS.map((d) => [d.key, d]));
 export const TRACKING_STATUS = ["On Process", "Delayed", "Delivered", "Delivered - Short", "Cancelled"];
 export const isActiveSJ = (n) => n?.status === "On Process" || n?.status === "Delayed";
 
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // Tujuan yang sedang dituju (belum selesai)
 export const currentStop = (n) => (n?.stops || []).find((s) => s.status !== "done") || null;
 // Telat = SJ masih jalan & ETA tujuan yang belum selesai sudah lewat
 export const isLateSJ = (n) => isActiveSJ(n) && (n.stops || []).some((s) => s.status !== "done" && s.eta < todayIso());
 // ETA pernah diubah driver
 export const etaChanged = (s) => s && s.etaOriginal && s.eta !== s.etaOriginal;
+// SJ masih jalan & ETA tujuan yang belum selesai sudah dimundurkan → indikator merah juga
+export const isEtaPushed = (n) => isActiveSJ(n) && (n.stops || []).some((s) => s.status !== "done" && etaChanged(s));
+export const etaWarning = (n) => isLateSJ(n) || isEtaPushed(n);
+export const addDaysIso = (iso, days) => {
+  const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+export const MAX_ETA_SHIFT_DAYS = 7; // sama dengan backend: driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
+
+// Force majeure: driver mengajukan, admin memutuskan. Disetujui = keterlambatan tidak dihitung di KPI driver
+export const FM_STATUS = {
+  requested: { label: "Force majeure requested", short: "FM PENDING", color: "#b45309", bg: "#fef3c7" },
+  approved:  { label: "Force majeure approved",  short: "FORCE MAJEURE", color: "#6d28d9", bg: "#ede9fe" },
+  rejected:  { label: "Force majeure rejected",  short: "FM REJECTED", color: "#475569", bg: "#f1f5f9" },
+};
+export const lastLog = (n, event) => [...(n?.logs || [])].reverse().find((l) => l.event === event);
 
 // Total qty SJ + % pemenuhan (diterima baik ÷ qty SJ)
 export const sjTotals = (n) => {
@@ -58,6 +74,8 @@ export const sjTotals = (n) => {
   };
 };
 export const fmtPct = (v) => (v == null ? "—" : `${v.toFixed(v >= 99.95 || v === 0 ? 0 : 1)}%`);
+// Untuk KPI: dibulatkan ke bawah, jadi 99,99% tampil 99.9% (bukan 100%) kalau masih ada yang kurang
+export const fmtPctFloor = (v) => (v == null ? "—" : v >= 100 ? "100%" : `${(Math.floor(v * 10) / 10).toFixed(1)}%`);
 export const fmtRp = (v) => `Rp${Math.round(v || 0).toLocaleString("id-ID")}`;
 export const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const fmtDayShort = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—");
