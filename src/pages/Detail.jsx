@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -61,11 +61,8 @@ function Detail({ account = "indomaret" }) {
       JSON.parse(localStorage.getItem("user") || "{}").role || ""
     ).toLowerCase() === "admin";
 
-  const [leadtime, setLeadtime] = useState([]);
-  const [productPerformance, setProductPerformance] = useState([]);
-  const [serviceLevel, setServiceLevel] = useState([]);
-  const [stockDistributor, setStockDistributor] = useState([]);
-  const [forecast, setForecast] = useState([]);
+  // Data mentah dari server (semua periode). Filter Bulan/Tahun disaring di browser → ganti periode langsung tampil
+  const [raw, setRaw] = useState({ lt: [], pp: [], sl: [], sd: [], fc: [] });
 
   const [formOpen, setFormOpen] = useState({
     leadtime: false,
@@ -89,8 +86,6 @@ function Detail({ account = "indomaret" }) {
     type: "success",
     message: "",
   });
-  const [availableYears, setAvailableYears] = useState([]);
-  const [availableMonths, setAvailableMonths] = useState([]);
 
   const showToast = (type, message) =>
     setToast({ isOpen: true, type, message });
@@ -116,75 +111,61 @@ function Detail({ account = "indomaret" }) {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    fetchAll();
-  }, [filterBrand, filterSubBrand, filterMonth, filterYear, account]);
-
   const fetchAll = async () => {
     setLoading(true);
     try {
-    const filters = { account };
-    if (filterBrand) filters.brandId = filterBrand;
-    if (filterSubBrand) filters.subBrandId = filterSubBrand;
-
-    const [lt, pp, sl, sd, fc] = await Promise.all([
-      getLeadtime(filters),
-      getProductPerformance(filters),
-      getServiceLevel(filters),
-      getStockDistributor(filters),
-      getForecast(filters),
-    ]);
-
-    const matchPeriod = (dateStr) => {
-      if (!dateStr) return true;
-      if (filterYear && filterMonth)
-        return dateStr.startsWith(
-          `${filterYear}-${String(filterMonth).padStart(2, "0")}`,
-        );
-      if (filterYear) return dateStr.startsWith(filterYear);
-      if (filterMonth)
-        return parseInt(dateStr.slice(5, 7)) === parseInt(filterMonth);
-      return true;
-    };
-
-    const ltData = lt.data || [];
-    // Product Performance per tahun: hanya ikut filter Tahun (filter Bulan tidak berlaku)
-    const ppData = (pp.data || []).filter((r) => !filterYear || String(r.year) === String(filterYear));
-    const slData = (sl.data || []).filter((r) => matchPeriod(r.periodDate));
-    const sdData = (sd.data || []).filter((r) => matchPeriod(r.periodDate));
-    const fcData = (fc.data || []).filter((r) => matchPeriod(r.periodDate));
-    const ltFiltered = ltData.filter((r) =>
-      matchPeriod(r.eta || r.tanggalKeluarPabrik),
-    );
-
-    setLeadtime(ltFiltered);
-    setProductPerformance(ppData);
-    setServiceLevel(slData);
-    setStockDistributor(sdData);
-    setForecast(fcData);
-
-    const allDates = [
-      ...ltData,
-      ...(sl.data || []),
-      ...(sd.data || []),
-      ...(fc.data || []),
-    ]
-      .map((r) => r.periodDate || r.eta || r.tanggalKeluarPabrik)
-      .filter(Boolean);
-    setAvailableYears(
-      [...new Set(allDates.map((d) => d.slice(0, 4)))].sort().reverse(),
-    );
-    setAvailableMonths(
-      [...new Set(allDates.map((d) => parseInt(d.slice(5, 7))))].sort(
-        (a, b) => a - b,
-      ),
-    );
-    } catch (e) {
+      const filters = { account };
+      if (filterBrand) filters.brandId = filterBrand;
+      if (filterSubBrand) filters.subBrandId = filterSubBrand;
+      const [lt, pp, sl, sd, fc] = await Promise.all([
+        getLeadtime(filters),
+        getProductPerformance(filters),
+        getServiceLevel(filters),
+        getStockDistributor(filters),
+        getForecast(filters),
+      ]);
+      setRaw({ lt: lt.data || [], pp: pp.data || [], sl: sl.data || [], sd: sd.data || [], fc: fc.data || [] });
+    } catch {
       showToast("error", "Failed to load data. Check your connection to the server.");
     } finally {
       setLoading(false);
     }
   };
+
+  // Ambil ulang dari server hanya kalau channel / brand / sub brand berubah
+  useEffect(() => {
+    fetchAll();
+  }, [filterBrand, filterSubBrand, account]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Saring per periode (Bulan / Tahun) di browser
+  const { leadtime, productPerformance, serviceLevel, stockDistributor, forecast } = useMemo(() => {
+    const matchPeriod = (dateStr) => {
+      if (!dateStr) return true;
+      if (filterYear && filterMonth) return dateStr.startsWith(`${filterYear}-${String(filterMonth).padStart(2, "0")}`);
+      if (filterYear) return dateStr.startsWith(filterYear);
+      if (filterMonth) return parseInt(dateStr.slice(5, 7)) === parseInt(filterMonth);
+      return true;
+    };
+    return {
+      leadtime: raw.lt.filter((r) => matchPeriod(r.eta || r.tanggalKeluarPabrik)),
+      // Product Performance per tahun: hanya ikut filter Tahun (filter Bulan tidak berlaku)
+      productPerformance: raw.pp.filter((r) => !filterYear || String(r.year) === String(filterYear)),
+      serviceLevel: raw.sl.filter((r) => matchPeriod(r.periodDate)),
+      stockDistributor: raw.sd.filter((r) => matchPeriod(r.periodDate)),
+      forecast: raw.fc.filter((r) => matchPeriod(r.periodDate)),
+    };
+  }, [raw, filterMonth, filterYear]);
+
+  // Pilihan Tahun & Bulan di filter = yang benar-benar ada datanya
+  const { availableYears, availableMonths } = useMemo(() => {
+    const dates = [...raw.lt, ...raw.sl, ...raw.sd, ...raw.fc]
+      .map((r) => r.periodDate || r.eta || r.tanggalKeluarPabrik)
+      .filter(Boolean);
+    return {
+      availableYears: [...new Set(dates.map((d) => d.slice(0, 4)))].sort().reverse(),
+      availableMonths: [...new Set(dates.map((d) => parseInt(d.slice(5, 7))))].sort((a, b) => a - b),
+    };
+  }, [raw]);
 
   const filteredSubBrands = filterBrand
     ? subBrands.filter((sb) => sb.brandId === parseInt(filterBrand))

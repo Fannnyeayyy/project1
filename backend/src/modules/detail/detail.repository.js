@@ -21,6 +21,9 @@ const sjService = () => require('../tracking/sj.service');
 const includeBrand    = { model: Brand,    attributes: ['id', 'name'] };
 const includeSubBrand = { model: SubBrand, attributes: ['id', 'name'] };
 const includeProduct  = { model: Product,  attributes: ['id', 'name', 'hargaPerCarton', 'qtyPerCarton'] };
+// Daftar untuk tabel: objek biasa (raw) tanpa dibungkus model Sequelize → ±3x lebih cepat untuk ribuan baris.
+// nest: true supaya relasi tetap berbentuk { brand: {...}, product: {...} } seperti sebelumnya.
+const LIST = { raw: true, nest: true };
 
 // Harga per karton sesuai tahun dari tanggal data (kosong = tahun ini)
 const getHarga = async (productId, date) => getPriceForDate(productId, date);
@@ -106,7 +109,12 @@ const findAllLeadtime = async ({ brandId, subBrandId, account } = {}) => {
   if (account)    where.account    = account;
   // Tab Leadtime = barang masuk dari pabrik. Pengiriman ke customer (outbound) hanya di Order Tracking.
   where.direction = 'inbound';
-  return LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['tanggalKeluarPabrik', 'DESC'], ['id', 'DESC']] });
+  const rows = await LeadtimeDelivery.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct, ...includeTracking], order: [['tanggalKeluarPabrik', 'DESC'], ['id', 'DESC']], ...LIST });
+  for (const r of rows) { // raw: relasi kosong jadi { id: null, ... } → kembalikan ke null; boolean SQLite 0/1 → true/false
+    for (const k of ['origin', 'destination', 'driver', 'deliveryNote']) if (r[k] && r[k].id == null) r[k] = null;
+    r.stockApplied = !!r.stockApplied;
+  }
+  return rows;
 };
 
 // Kolom tracking/surat jalan TIDAK diisi lewat form Leadtime — semuanya diatur di Order Tracking (Surat Jalan)
@@ -185,7 +193,7 @@ const findAllServiceLevel = async ({ brandId, subBrandId, periodDate, account } 
   if (subBrandId) where.subBrandId = parseInt(subBrandId);
   if (periodDate) where.periodDate = periodDate;
   if (account)    where.account    = account;
-  const rows = await ServiceLevelPerformance.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']] });
+  const rows = await ServiceLevelPerformance.findAll({ where, include: [includeBrand, includeSubBrand, includeProduct], order: [['createdAt', 'DESC']], ...LIST });
   return applyYearPrice(rows); // harga per karton = harga tahun dari kolom Date
 };
 const getTotalSalesPerBrand = async () => {
@@ -221,7 +229,7 @@ const findAllStockDistributor = async ({ brandId, subBrandId, periodDate, accoun
   const rows = await StockDistributor.findAll({
     where,
     include: [includeBrand, includeSubBrand, includeProduct],
-    order: [['expiredDate', 'ASC'], ['id', 'ASC']],
+    order: [['expiredDate', 'ASC'], ['id', 'ASC']], ...LIST,
   });
   return applyYearPrice(rows);
 };
@@ -401,14 +409,14 @@ const findAllForecast = async ({ brandId, subBrandId, productId, periodDate, acc
   const rows = await Forecast.findAll({
     where,
     include: [includeBrand, includeSubBrand, includeProduct],
-    order: [['periodDate', 'DESC']]
+    order: [['periodDate', 'DESC']], ...LIST,
   });
   return applyYearPrice(rows); // week1–4 disimpan dalam KARTON, nilai Rp = karton × harga tahun di kolom Date
 };
 const getLatestForecastPerBrand = async () => {
   const rows = await Forecast.findAll({
     include: [includeBrand, includeSubBrand, includeProduct],
-    order: [['periodDate', 'DESC']]
+    order: [['periodDate', 'DESC']], ...LIST,
   });
   return applyYearPrice(rows);
 };

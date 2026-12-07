@@ -585,14 +585,19 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
 };
 
 // SJ milik driver: active = belum selesai (termasuk yang menunggu diterima), history = selesai / batal
-const driverList = async (driverId, scope) => (await DeliveryNote.findAll({
-  where: {
-    driverId,
-    status: scope === 'history' ? { [Op.in]: ['Delivered', 'Delivered - Short', 'Cancelled'] } : { [Op.in]: ACTIVE_SJ_STATUS },
-  },
-  include: fullInclude(),
-  order: [['departDate', scope === 'history' ? 'DESC' : 'ASC'], ['id', 'ASC'], ...fullOrder],
-})).slice(0, scope === 'history' ? 30 : undefined);
+// History dibatasi 30 SJ terakhir: ambil id-nya dulu, baru data lengkapnya (jauh lebih ringan daripada ambil semua lalu dipotong)
+const driverList = async (driverId, scope) => {
+  const history = scope === 'history';
+  const where = { driverId, status: { [Op.in]: history ? ['Delivered', 'Delivered - Short', 'Cancelled'] : ACTIVE_SJ_STATUS } };
+  if (history) {
+    const ids = await DeliveryNote.findAll({ where, attributes: ['id'], order: [['departDate', 'DESC'], ['id', 'DESC']], limit: 30, raw: true });
+    where.id = { [Op.in]: ids.map((x) => x.id) };
+  }
+  return DeliveryNote.findAll({
+    where, include: fullInclude(),
+    order: [['departDate', history ? 'DESC' : 'ASC'], ['id', history ? 'DESC' : 'ASC'], ...fullOrder],
+  });
+};
 
 module.exports = {
   SJError, getFull, list, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
