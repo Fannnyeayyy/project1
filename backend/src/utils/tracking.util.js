@@ -29,7 +29,17 @@ const STEPS = [
 const LAST_STEP = STEPS.length;
 const stepLabel = (no) => STEPS.find((s) => s.no === Number(no))?.label || `Step ${no}`;
 
-const TRUCK_CAPACITY = 1200; // karton per truk (Sell In otomatis dipecah jadi SJ baru kalau lebih)
+// Jenis truk & kapasitas default (karton). Perkiraan: 1 karton ±0,02 m³, ±85% ruang bak terpakai;
+// kosmetik ringan, jadi yang membatasi biasanya volume, bukan berat. Bisa diubah per truk di Master Armada.
+const VEHICLE_TYPES = {
+  'Wingbox':   { capacity: 1900, use: 'Sell In' },   // ±45 m³ · 16 ton
+  'Fuso':      { capacity: 850,  use: 'Sell In' },   // ±20 m³ · 7 ton
+  'CDD':       { capacity: 450,  use: 'Sell Out' },  // ±10 m³ · 4 ton
+  'CDE':       { capacity: 250,  use: 'Sell Out' },  // ±6 m³ · 2 ton
+  'Blind Van': { capacity: 125,  use: 'Sell Out' },  // ±3 m³ · 0,8 ton
+};
+// Cadangan kalau Master Armada masih kosong (dipakai untuk menggabung pesanan Sell In)
+const TRUCK_CAPACITY = Math.max(...Object.values(VEHICLE_TYPES).map((t) => t.capacity));
 const ACTIVE_SJ_STATUS = ['On Process', 'Delayed'];
 
 const LOCATION_TYPES = ['factory', 'warehouse', 'customer'];
@@ -61,6 +71,9 @@ const ensureTrackingColumns = async (sequelize) => {
       stopId:         { type: DataTypes.INTEGER, allowNull: true },
       qtyShort:       { type: DataTypes.INTEGER, allowNull: true },
     },
+    delivery_notes: {
+      vehicleId: { type: DataTypes.INTEGER, allowNull: true },
+    },
     stock_movements: {
       deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },
     },
@@ -82,4 +95,4 @@ const ensureTrackingColumns = async (sequelize) => {
   }
 };
 
-module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, TRUCK_CAPACITY, ensureTrackingColumns };
+module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, TRUCK_CAPACITY, VEHICLE_TYPES, ensureTrackingColumns };

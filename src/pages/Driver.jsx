@@ -103,7 +103,7 @@ function SJCard({ sj, onOpen }) {
           {sj.sjNo}
           {fm && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: fm.bg, color: fm.color }}>{fm.short}</span>}
         </p>
-        <p className="text-xs flex items-center gap-1" style={{ color: "#64748b" }}><Package size={12} /> {t.skus} SKU · {t.ordered} cartons · {sj.vehiclePlate || "—"}</p>
+        <p className="text-xs flex items-center gap-1" style={{ color: "#64748b" }}><Package size={12} /> {t.skus} SKU · {t.ordered} cartons · {sj.vehicle ? `${sj.vehicle.type} ${sj.vehicle.plate}` : sj.vehiclePlate || "—"}</p>
       </div>
       <div className="flex items-center gap-1.5 text-xs min-w-0" style={{ color: "#475569" }}>
         <MapPin size={13} className="shrink-0" style={{ color: "#94a3b8" }} />
@@ -181,7 +181,7 @@ function SJDetail({ sj, onClose, onNext, onIssue, onEta, onFm, history }) {
           <div>
             <DirectionTag direction={sj.direction} />
             <p className="text-sm mt-1" style={{ color: "#475569" }}>
-              <strong style={{ color: "#1e293b" }}>{t.skus} SKU · {t.ordered} cartons</strong> · {sj.vehiclePlate || "no truck"} · departs {fmtDay(sj.departDate)}
+              <strong style={{ color: "#1e293b" }}>{t.skus} SKU · {t.ordered} cartons</strong> · {sj.vehicle ? `${sj.vehicle.type} ${sj.vehicle.plate}` : sj.vehiclePlate || "no truck"} · departs {fmtDay(sj.departDate)}
             </p>
           </div>
           <StatusChip value={sj.status} />

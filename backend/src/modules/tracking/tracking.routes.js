@@ -5,8 +5,8 @@
  *   GET  /api/tracking/stock/:productId   → stok gudang: tersedia, sudah dipesan SJ lain, bebas
  *   GET  /api/tracking/kpi/drivers        → KPI driver (from, to = YYYY-MM-DD, tanggal SJ selesai)
  *   GET  /api/tracking/:id                → 1 SJ lengkap: tujuan, semua SKU, riwayat
- *   POST /api/tracking                    → buat SJ Sell Out (admin)  { driverId, vehiclePlate, notes, stops: [...] }
- *   PUT  /api/tracking/:id/assign         → pilih / ganti driver & truk sebelum SJ diterima (admin)
+ *   POST /api/tracking                    → buat SJ Sell Out (admin)  { driverId, vehicleId, notes, stops: [...] }
+ *   PUT  /api/tracking/:id/assign         → pilih / ganti driver & truk sebelum SJ diterima (admin)  { driverId, vehicleId }
  *   POST /api/tracking/:id/cancel         → batalkan SJ (admin)  { note }
  *   POST /api/tracking/:id/fm             → putuskan force majeure (admin)  { approve: true|false, note }
  * SJ Sell In dibuat otomatis dari pesanan Leadtime (lihat sj.service.js).

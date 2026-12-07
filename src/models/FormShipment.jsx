@@ -1,6 +1,7 @@
 /**
  * FormShipment.jsx — buat SURAT JALAN SELL OUT (khusus admin)
- *   1 SJ = 1 truk + 1 driver, berangkat dari gudang hari ini.
+ *   1 SJ = 1 truk (dari Master Armada) + 1 driver, berangkat dari gudang hari ini.
+ *   Muatan total tidak boleh melebihi kapasitas truk yang dipilih; truk yang sedang jalan tidak bisa dipilih.
  *   Tujuan bisa lebih dari 1 (multi-drop), urut sesuai rute; tiap tujuan punya ETA sendiri dan banyak SKU.
  *   Qty tiap SKU dicek ke stok bebas gudang (stok − yang sudah dipesan SJ lain yang belum berangkat).
  * SJ Sell In TIDAK dibuat di sini: otomatis dari pesanan Leadtime (Detail → Leadtime, status On Process).
@@ -8,9 +9,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, AlertCircle, Plus, Trash2, Package, MapPin } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
-import { fullAddress, TRUCK_CAPACITY } from "../constants/tracking";
+import { fullAddress, VEHICLE_TYPES, fillColor } from "../constants/tracking";
 import { CHANNELS } from "../constants/accounts";
-import { getLocations, getDrivers, getStockInfo } from "../services/trackingService";
+import { getLocations, getDrivers, getStockInfo, getVehicles } from "../services/trackingService";
 import { ambilSemuaProducts } from "../services/productService";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -28,7 +29,8 @@ const Req = () => <span style={{ color: "#ef4444" }}>*</span>;
 
 export default function FormShipment({ isOpen, onClose, onSubmit }) {
   const [driverId, setDriverId] = useState("");
-  const [plate, setPlate] = useState("");
+  const [vehicleId, setVehicleId] = useState("");
+  const [vehicles, setVehicles] = useState([]);
   const [notes, setNotes] = useState("");
   const [stops, setStops] = useState([newStop()]);
   const [error, setError] = useState("");
@@ -40,9 +42,10 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setDriverId(""); setPlate(""); setNotes(""); setStops([newStop()]); setError(""); setStock({});
+    setDriverId(""); setVehicleId(""); setNotes(""); setStops([newStop()]); setError(""); setStock({});
     getLocations().then((r) => r.success && setLocations(r.data));
     getDrivers().then((r) => r.success && setDrivers(r.data));
+    getVehicles().then((r) => r.success && setVehicles(r.data));
     ambilSemuaProducts().then((r) => r.success && setProducts(r.data));
   }, [isOpen]);
 
@@ -62,6 +65,9 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     return t;
   }, [stops]);
   const grand = Object.values(totalPer).reduce((a, v) => a + v, 0);
+  const vehicle = vehicles.find((v) => String(v.id) === String(vehicleId));
+  const cap = vehicle?.capacity || 0;
+  const fill = cap ? Math.round((grand / cap) * 100) : 0;
   const productName = (id) => products.find((p) => String(p.id) === String(id))?.name || "SKU";
 
   const setStop = (key, patch) => { setStops((ss) => ss.map((s) => (s.key === key ? { ...s, ...patch } : s))); setError(""); };
@@ -69,7 +75,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
 
   const check = () => {
     if (!driverId) return "Choose a driver";
-    if (!plate.trim()) return "Fill in the truck plate number";
+    if (!vehicle) return "Choose a truck";
     const today = isoDay(new Date());
     for (const [n, s] of stops.entries()) {
       const label = stops.length > 1 ? `Stop ${n + 1}: ` : "";
@@ -88,7 +94,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     for (const [id, q] of Object.entries(totalPer)) {
       if (stock[id] && q > stock[id].free) return `${productName(id)}: only ${stock[id].free} cartons free in the warehouse`;
     }
-    if (grand > TRUCK_CAPACITY) return `${grand} cartons is more than one truck can carry (${TRUCK_CAPACITY}). Split it into 2 surat jalan`;
+    if (grand > cap) return `${grand} cartons is more than ${vehicle.type} ${vehicle.plate} can carry (${cap}). Pick a bigger truck or split it into 2 surat jalan`;
     return "";
   };
 
@@ -98,7 +104,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     if (msg) return setError(msg);
     setSaving(true);
     const res = await onSubmit({
-      driverId: parseInt(driverId), vehiclePlate: plate.trim(), notes,
+      driverId: parseInt(driverId), vehicleId: parseInt(vehicleId), notes,
       stops: stops.map((s) => ({
         destinationId: parseInt(s.destinationId), eta: s.eta,
         items: s.items.map((i) => ({ productId: parseInt(i.productId), qty: parseInt(i.qty) })),
@@ -138,8 +144,24 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
               )}
             </div>
             <div>
-              <label style={ls}>Truck plate no. <Req /></label>
-              <input value={plate} onChange={(e) => { setPlate(e.target.value.toUpperCase()); setError(""); }} placeholder="AD 8123 KA" maxLength={15} style={ic(false)} />
+              <label style={ls}>Truck <Req /></label>
+              {/* Dari Master Armada. Truk yang sedang jalan tidak bisa dipilih (1 truk = 1 SJ) */}
+              <select value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setError(""); }} style={{ ...ic(false), appearance: "none" }}>
+                <option value="">Choose truck</option>
+                {Object.keys(VEHICLE_TYPES).map((type) => {
+                  const list = vehicles.filter((v) => v.type === type);
+                  return list.length ? (
+                    <optgroup key={type} label={`${type} · usually ${VEHICLE_TYPES[type].use}`}>
+                      {list.map((v) => (
+                        <option key={v.id} value={v.id} disabled={!!v.busy}>
+                          {v.plate} · {v.capacity.toLocaleString("id-ID")} ctn{v.busy ? ` — busy (${v.busy.sjNo})` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null;
+                })}
+              </select>
+              {vehicles.length === 0 && <p className="text-xs mt-1 font-semibold" style={{ color: "#dc2626" }}>No trucks yet — add them in Master Table → Armada.</p>}
             </div>
           </div>
 
@@ -231,15 +253,17 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
           </div>
 
           {/* Muatan vs kapasitas 1 truk */}
-          <div className="rounded-lg p-3 text-sm flex flex-col gap-2" style={{ background: grand > TRUCK_CAPACITY ? "#fef2f2" : "#f8fafc", color: "#475569" }}>
+          <div className="rounded-lg p-3 text-sm flex flex-col gap-2" style={{ background: vehicle && grand > cap ? "#fef2f2" : "#f8fafc", color: "#475569" }}>
             <div className="flex justify-between">
               <span>{stops.length} {stops.length > 1 ? "stops" : "stop"} · {Object.keys(totalPer).length} SKU</span>
-              <strong style={{ color: grand > TRUCK_CAPACITY ? "#dc2626" : "#1e293b" }}>{grand} / {TRUCK_CAPACITY.toLocaleString("id-ID")} cartons</strong>
+              <strong style={{ color: vehicle && grand > cap ? "#dc2626" : "#1e293b" }}>
+                {vehicle ? `${grand} / ${cap.toLocaleString("id-ID")} cartons (${fill}%)` : `${grand} cartons · choose a truck`}
+              </strong>
             </div>
             <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#e2e8f0" }}>
-              <div className="h-full rounded-full" style={{ width: `${Math.min(100, (grand / TRUCK_CAPACITY) * 100)}%`, background: grand > TRUCK_CAPACITY ? "#ef4444" : grand > TRUCK_CAPACITY * 0.9 ? "#f59e0b" : "#3b82f6" }} />
+              <div className="h-full rounded-full" style={{ width: `${Math.min(100, fill)}%`, background: fillColor(fill) }} />
             </div>
-            {grand > TRUCK_CAPACITY && <span className="text-xs font-semibold" style={{ color: "#dc2626" }}>Over truck capacity — split it into 2 surat jalan</span>}
+            {vehicle && grand > cap && <span className="text-xs font-semibold" style={{ color: "#dc2626" }}>Over {vehicle.type} capacity — pick a bigger truck or split it into 2 surat jalan</span>}
           </div>
 
           {error && <span className="flex items-center gap-1 text-sm font-semibold" style={{ color: "#ef4444" }}><AlertCircle size={14} />{error}</span>}

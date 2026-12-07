@@ -55,7 +55,7 @@ function TruckRow({ n, onOpen }) {
       <div className="flex items-center justify-between gap-2 text-xs" style={{ color: "#64748b" }}>
         <span className="flex items-center gap-1 min-w-0"><MapPin size={11} className="shrink-0" /><span className="truncate">{stop?.destination?.name || "—"}</span></span>
         {n.driver
-          ? <span className="whitespace-nowrap">{n.driver.username} · {n.vehiclePlate}</span>
+          ? <span className="whitespace-nowrap">{n.driver.username} · {n.vehicle?.type ? `${n.vehicle.type} ` : ""}{n.vehiclePlate}</span>
           : <span className="whitespace-nowrap font-semibold" style={{ color: "#7c3aed" }}>Needs a driver</span>}
       </div>
       <div className="flex items-center gap-2">

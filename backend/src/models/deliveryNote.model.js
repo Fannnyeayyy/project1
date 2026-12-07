@@ -15,13 +15,15 @@ const { DataTypes } = require('sequelize');
 const { LeadtimeDelivery } = require('./detail.model');
 const { Location } = require('./tracking.model');
 const User = require('./user.model');
+const { Vehicle } = require('./vehicle.model');
 
 const DeliveryNote = sequelize.define('delivery_note', {
   sjNo:         { type: DataTypes.STRING, allowNull: false, unique: true }, // SJ-20261207-001
   direction:    { type: DataTypes.STRING, allowNull: false },  // inbound (Sell In) | outbound (Sell Out)
   originId:     { type: DataTypes.INTEGER, allowNull: false },
   driverId:     { type: DataTypes.INTEGER, allowNull: true },  // ditentukan admin, driver tinggal menerima
-  vehiclePlate: { type: DataTypes.STRING, allowNull: true },   // no. polisi truk
+  vehicleId:    { type: DataTypes.INTEGER, allowNull: true },  // truk dari Master Armada
+  vehiclePlate: { type: DataTypes.STRING, allowNull: true },   // no. polisi saat SJ dibuat (tetap tampil walau truk dihapus)
   departDate:   { type: DataTypes.DATEONLY, allowNull: false }, // tanggal keluar dari asal
   trackingStep: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 }, // 1–8, lihat utils/tracking.util.js
   status:       { type: DataTypes.STRING, allowNull: false, defaultValue: 'On Process' },
@@ -68,6 +70,7 @@ const DeliveryLog = sequelize.define('delivery_log', {
 // constraints: false → tidak menambah foreign key ke tabel lama
 DeliveryNote.belongsTo(Location, { as: 'origin', foreignKey: 'originId', constraints: false });
 DeliveryNote.belongsTo(User, { as: 'driver', foreignKey: 'driverId', constraints: false });
+DeliveryNote.belongsTo(Vehicle, { as: 'vehicle', foreignKey: 'vehicleId', constraints: false });
 DeliveryNote.hasMany(DeliveryStop, { as: 'stops', foreignKey: 'deliveryNoteId', constraints: false });
 DeliveryNote.hasMany(LeadtimeDelivery, { as: 'items', foreignKey: 'deliveryNoteId', constraints: false });
 DeliveryNote.hasMany(DeliveryLog, { as: 'logs', foreignKey: 'deliveryNoteId', constraints: false });

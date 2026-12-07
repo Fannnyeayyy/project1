@@ -5,6 +5,7 @@
  *   Force majeure yang disetujui admin tidak dihitung di persentase on time
  *   Fulfillment  = qty diterima ÷ qty SJ · Short = tanggung jawab driver · Damaged = lose sales
  *   Penalty      = 10% dari nilai kurang + rusak kalau di atas Rp1 juta per SJ
+ *   Truck fill   = rata-rata muatan SJ ÷ kapasitas truknya (truk dipakai efisien atau sering setengah kosong)
  * Klik baris driver → daftar SJ difilter ke driver itu.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -42,6 +43,7 @@ const EXPORT_COLUMNS = [
   { key: "ordered", label: "Qty SJ" },
   { key: "received", label: "Qty Received" },
   { key: "fulfillmentPct", label: "Fulfillment %", render: (v) => (v == null ? "" : v) },
+  { key: "fillPct", label: "Truck Fill %", render: (v) => (v == null ? "" : v) },
   { key: "short", label: "Short" },
   { key: "damaged", label: "Damaged" },
   { key: "lossValue", label: "Loss (Rp)" },
@@ -66,9 +68,10 @@ export default function DriverKpi({ onPickDriver }) {
 
   const total = useMemo(() => {
     const sum = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-    const t = Object.fromEntries(["trips", "onTime", "late", "fmExcused", "etaChanged", "ordered", "received", "short", "damaged", "lossValue", "penalty", "fmPending"].map((k) => [k, sum(k)]));
+    const t = Object.fromEntries(["trips", "onTime", "late", "fmExcused", "etaChanged", "ordered", "received", "short", "damaged", "lossValue", "penalty", "fmPending", "fillSum", "fillCount"].map((k) => [k, sum(k)]));
     t.onTimePct = t.onTime + t.late ? (t.onTime / (t.onTime + t.late)) * 100 : null;
     t.fulfillmentPct = t.ordered ? (t.received / t.ordered) * 100 : null;
+    t.fillPct = t.fillCount ? (t.fillSum / t.fillCount) * 100 : null;
     return t;
   }, [rows]);
 
@@ -119,6 +122,7 @@ export default function DriverKpi({ onPickDriver }) {
               <th className={th} style={{ color: "#6d28d9" }}>Force maj.</th>
               <th className={th}>ETA moved</th>
               <th className={th}>Fulfillment</th>
+              <th className={th}>Truck fill</th>
               <th className={th} style={{ color: "#d97706" }}>Short / Dmg</th>
               <th className={th} style={{ color: "#dc2626" }}>Penalty</th>
               <th className={th}>Now</th>
@@ -126,7 +130,7 @@ export default function DriverKpi({ onPickDriver }) {
           </thead>
           <tbody>
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={10} className="px-6 py-12 text-center text-sm" style={{ color: "#94a3b8" }}>No driver accounts yet</td></tr>
+              <tr><td colSpan={11} className="px-6 py-12 text-center text-sm" style={{ color: "#94a3b8" }}>No driver accounts yet</td></tr>
             )}
             {rows.map((r) => (
               <tr key={r.driverId} onClick={() => onPickDriver?.(r.driverId)} className="cursor-pointer hover:bg-slate-50" style={{ borderBottom: "1px solid #f1f5f9" }}
@@ -149,6 +153,9 @@ export default function DriverKpi({ onPickDriver }) {
                 <td className={td} style={{ color: r.fmExcused ? "#6d28d9" : "#94a3b8" }}>{r.fmExcused}</td>
                 <td className={td} style={{ color: r.etaChanged ? "#b45309" : "#94a3b8" }}>{r.etaChanged}</td>
                 <td className={td} style={{ color: r.fulfillmentPct != null && r.fulfillmentPct < 100 ? "#c2410c" : "#059669", fontWeight: 700 }}>{fmtPct(r.fulfillmentPct)}</td>
+                <td className={td} style={{ color: r.fillPct == null ? "#94a3b8" : r.fillPct >= 80 ? "#059669" : r.fillPct >= 50 ? "#475569" : "#b45309" }}>
+                  {r.fillPct == null ? "—" : `${Math.round(r.fillPct)}%`}
+                </td>
                 <td className={td}>
                   <span style={{ color: r.short ? "#d97706" : "#94a3b8" }}>{r.short}</span>
                   <span style={{ color: "#cbd5e1" }}> / </span>
@@ -178,6 +185,7 @@ export default function DriverKpi({ onPickDriver }) {
                 <td className={`${td} font-bold`}>{total.fmExcused}</td>
                 <td className={`${td} font-bold`}>{total.etaChanged}</td>
                 <td className={`${td} font-bold`}>{fmtPct(total.fulfillmentPct)}</td>
+                <td className={`${td} font-bold`}>{total.fillPct == null ? "—" : `${Math.round(total.fillPct)}%`}</td>
                 <td className={`${td} font-bold`}>
                   {total.short} / {total.damaged}
                   <span className="block text-[11px] font-normal" style={{ color: "#94a3b8" }}>loss {fmtRp(total.lossValue)}</span>

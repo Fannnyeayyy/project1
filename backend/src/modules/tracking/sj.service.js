@@ -2,7 +2,8 @@
  * sj.service.js — logika SURAT JALAN (SJ)
  *
  *   attachSellIn / detachItem : pesanan Leadtime (Sell In) otomatis masuk SJ — digabung per pabrik + tanggal keluar + ETA,
- *                               maks. TRUCK_CAPACITY karton per truk (lebih → SJ baru = truk baru)
+ *                               maks. kapasitas truk terbesar di Master Armada (lebih → SJ baru = truk baru)
+ *   pickVehicle               : truk dari Master Armada — 1 truk = 1 SJ aktif, muatan ≤ kapasitas truk
  *   createSellOut             : admin membuat SJ Sell Out: driver, truk, beberapa tujuan (multi-drop), banyak SKU per tujuan
  *   assignDriver / cancelSJ   : admin memilih driver (sebelum diterima) / membatalkan SJ
  *   advance / reportIssue     : alur driver per tahap (lihat utils/tracking.util.js)
@@ -23,6 +24,7 @@ const { DeliveryNote, DeliveryStop, DeliveryLog } = require('../../models/delive
 const repo = require('../detail/detail.repository');
 const { getPriceForDate } = require('../../utils/productPrice.util');
 const { stepLabel, LAST_STEP, TRUCK_CAPACITY, ACTIVE_SJ_STATUS } = require('../../utils/tracking.util');
+const { Vehicle } = require('../../models/vehicle.model');
 const { savePhotos } = require('../../utils/upload.util');
 
 const ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
@@ -40,6 +42,7 @@ class SJError extends Error { constructor(message, code = 422) { super(message);
 const fullInclude = () => [
   { model: Location, as: 'origin', paranoid: false },
   { model: User, as: 'driver', attributes: ['id', 'username'] },
+  { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['id', 'plate', 'type', 'capacity'] },
   { model: DeliveryStop, as: 'stops', include: [{ model: Location, as: 'destination', paranoid: false }] },
   {
     model: LeadtimeDelivery, as: 'items',
@@ -62,6 +65,7 @@ const getFull = (id) => DeliveryNote.findByPk(id, { include: fullInclude(), orde
 const listInclude = () => [
   { model: Location, as: 'origin', paranoid: false, attributes: ['id', 'name', 'city', 'type'] },
   { model: User, as: 'driver', attributes: ['id', 'username'] },
+  { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['id', 'plate', 'type', 'capacity'] },
   { model: DeliveryStop, as: 'stops', include: [{ model: Location, as: 'destination', paranoid: false, attributes: ['id', 'name', 'city', 'account'] }] },
   {
     model: LeadtimeDelivery, as: 'items',
@@ -115,6 +119,9 @@ const syncItems = async (note, extra = {}) => {
 // ══════════════════════ SELL IN — otomatis dari Leadtime ══════════════════════
 const defaultLocation = (type) => Location.findOne({ where: { type }, order: [['id', 'ASC']] });
 
+// Kapasitas penggabungan Sell In = truk terbesar di Master Armada (cadangan: TRUCK_CAPACITY)
+const sellInCapacity = async () => (await Vehicle.max('capacity')) || TRUCK_CAPACITY;
+
 const attachSellIn = async (item, user = null) => {
   if (item.direction === 'outbound' || item.deliveryNoteId || item.status !== 'On Process') return null;
   const [factory, warehouse] = await Promise.all([defaultLocation('factory'), defaultLocation('warehouse')]);
@@ -126,7 +133,8 @@ const attachSellIn = async (item, user = null) => {
     where: { direction: 'inbound', trackingStep: 1, status: 'On Process', originId: factory.id, departDate },
     include: [{ model: DeliveryStop, as: 'stops', where: { eta: item.eta } }, { model: LeadtimeDelivery, as: 'items', attributes: ['qtyOrder'] }],
   });
-  let note = candidates.find((n) => n.items.reduce((a, x) => a + x.qtyOrder, 0) + item.qtyOrder <= TRUCK_CAPACITY);
+  const capacity = await sellInCapacity();
+  let note = candidates.find((n) => n.items.reduce((a, x) => a + x.qtyOrder, 0) + item.qtyOrder <= capacity);
   let stop = note?.stops[0];
   if (!note) {
     note = await DeliveryNote.create({ sjNo: await nextSjNo(new Date(`${departDate}T12:00:00`)), direction: 'inbound', originId: factory.id, departDate });
@@ -158,11 +166,19 @@ const heldSJOf = (driverId, exceptId = 0) => DeliveryNote.findOne({
   where: { driverId, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
   attributes: ['id', 'sjNo', 'trackingStep'],
 });
-// 1 truk (no. polisi) juga hanya untuk 1 SJ aktif
-const plateInUse = (plate, exceptId = 0) => DeliveryNote.findOne({
-  where: { vehiclePlate: plate, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } },
-  attributes: ['id', 'sjNo'],
-});
+// Truk dari Master Armada: harus ada, tidak sedang dipakai SJ aktif lain (1 truk = 1 SJ), dan muat
+const pickVehicle = async (vehicleId, load, exceptId = 0) => {
+  const v = vehicleId ? await Vehicle.findByPk(vehicleId) : null;
+  if (!v) throw new SJError('Pilih truk dari Master Armada');
+  const used = await DeliveryNote.findOne({
+    where: { vehicleId: v.id, status: { [Op.in]: ACTIVE_SJ_STATUS }, id: { [Op.ne]: exceptId } }, attributes: ['sjNo'],
+  });
+  if (used) throw new SJError(`Truk ${v.plate} sedang dipakai ${used.sjNo}`, 409);
+  if (load > v.capacity) {
+    throw new SJError(`Muatan ${load} karton melebihi kapasitas ${v.type} ${v.plate} (${v.capacity} karton). Pilih truk yang lebih besar atau pecah SJ`);
+  }
+  return v;
+};
 const busyMessage = (driver, held) => `${driver.username} masih memegang ${held.sjNo}. 1 driver hanya boleh 1 surat jalan — tunggu sampai selesai atau pilih driver lain`;
 
 // Daftar driver + SJ yang sedang dipegang (untuk dropdown admin)
@@ -178,7 +194,7 @@ const driversWithLoad = async () => {
 };
 
 // ══════════════════════ SELL OUT — dibuat admin ══════════════════════
-// body: { driverId, vehiclePlate, notes, stops: [{ destinationId, eta, items: [{ productId, qty }] }] }
+// body: { driverId, vehicleId, notes, stops: [{ destinationId, eta, items: [{ productId, qty }] }] }
 const createSellOut = async (body, user) => {
   const errors = {};
   const driver = body.driverId ? await User.findByPk(body.driverId) : null;
@@ -187,12 +203,7 @@ const createSellOut = async (body, user) => {
     const held = await heldSJOf(driver.id);
     if (held) errors.driverId = busyMessage(driver, held);
   }
-  const plate = String(body.vehiclePlate || '').trim().toUpperCase();
-  if (!plate) errors.vehiclePlate = 'No. polisi truk wajib diisi';
-  else {
-    const used = await plateInUse(plate);
-    if (used) errors.vehiclePlate = `Truk ${plate} sedang dipakai ${used.sjNo}`;
-  }
+  if (!body.vehicleId) errors.vehicleId = 'Pilih truk dari Master Armada';
   const [warehouse] = await Promise.all([defaultLocation('warehouse')]);
   if (!warehouse) errors.originId = 'Belum ada lokasi Warehouse di Master Table';
   const stops = Array.isArray(body.stops) ? body.stops : [];
@@ -226,9 +237,10 @@ const createSellOut = async (body, user) => {
     if (errors.stops) break;
     checked.push({ ...s, dest });
   }
-  const total = Object.values(perProduct).reduce((n, x) => n + x.qty, 0);
-  if (!errors.stops && total > TRUCK_CAPACITY) errors.stops = `Total ${total} karton melebihi kapasitas 1 truk (${TRUCK_CAPACITY} karton). Pecah jadi 2 surat jalan`;
   if (Object.keys(errors).length) throw Object.assign(new SJError(Object.values(errors)[0]), { errors });
+  const total = Object.values(perProduct).reduce((n, x) => n + x.qty, 0);
+  const vehicle = await pickVehicle(body.vehicleId, total);
+  const plate = vehicle.plate;
 
   // Stok bebas per SKU (stok gudang − yang sudah dipesan SJ lain yang belum berangkat) harus cukup
   for (const { product, qty } of Object.values(perProduct)) {
@@ -238,7 +250,7 @@ const createSellOut = async (body, user) => {
 
   const departDate = today;
   const note = await DeliveryNote.create({
-    sjNo: await nextSjNo(), direction: 'outbound', originId: warehouse.id, driverId: driver.id, vehiclePlate: plate, departDate,
+    sjNo: await nextSjNo(), direction: 'outbound', originId: warehouse.id, driverId: driver.id, vehicleId: vehicle.id, vehiclePlate: plate, departDate,
     notes: body.notes ? String(body.notes).trim().slice(0, 500) : null,
   });
   let totalQty = 0;
@@ -258,28 +270,29 @@ const createSellOut = async (body, user) => {
   }
   await log(note, user, {
     event: 'step', step: 1, label: stepLabel(1), qty: totalQty,
-    note: `${Object.keys(perProduct).length} SKU · ${checked.length} tujuan · driver ${driver.username} · ${plate}`,
+    note: `${Object.keys(perProduct).length} SKU · ${checked.length} tujuan · driver ${driver.username} · ${vehicle.type} ${plate} (${total}/${vehicle.capacity} ctn)`,
   });
   return getFull(note.id);
 };
 
 // ══════════════════════ ADMIN ══════════════════════
 const assignDriver = async (id, body, user) => {
-  const note = await DeliveryNote.findByPk(id);
+  const note = await DeliveryNote.findByPk(id, { include: [{ model: LeadtimeDelivery, as: 'items', attributes: ['qtyOrder'] }] });
   if (!note) throw new SJError('Surat jalan tidak ditemukan', 404);
   if (note.trackingStep > 1 || !ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError('Driver hanya bisa diganti sebelum SJ diterima driver');
   const driver = body.driverId ? await User.findByPk(body.driverId) : null;
   if (!driver || driver.role !== 'driver') throw new SJError('Driver wajib dipilih');
   const held = await heldSJOf(driver.id, note.id);
   if (held) throw new SJError(busyMessage(driver, held), 409);
-  const plate = String(body.vehiclePlate || '').trim().toUpperCase();
-  if (!plate) throw new SJError('No. polisi truk wajib diisi');
-  const used = await plateInUse(plate, note.id);
-  if (used) throw new SJError(`Truk ${plate} sedang dipakai ${used.sjNo}`, 409);
+  const load = note.items.reduce((a, x) => a + x.qtyOrder, 0);
+  const vehicle = await pickVehicle(body.vehicleId, load, note.id);
   const changed = note.driverId && note.driverId !== driver.id;
-  await note.update({ driverId: driver.id, vehiclePlate: plate });
+  await note.update({ driverId: driver.id, vehicleId: vehicle.id, vehiclePlate: vehicle.plate });
   await syncItems(note);
-  await log(note, user, { event: 'admin', step: note.trackingStep, label: changed ? 'Driver Changed' : 'Driver Assigned', note: `${driver.username} · ${plate}` });
+  await log(note, user, {
+    event: 'admin', step: note.trackingStep, label: changed ? 'Driver Changed' : 'Driver Assigned',
+    note: `${driver.username} · ${vehicle.type} ${vehicle.plate} (${load}/${vehicle.capacity} ctn)`,
+  });
   return getFull(note.id);
 };
 
@@ -578,6 +591,7 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
       where,
       attributes: ['id', 'driverId', 'direction', 'status', 'fmStatus', 'lossValue', 'penalty', 'completedAt'],
       include: [
+        { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['capacity'] },
         { model: DeliveryStop, as: 'stops', attributes: ['id', 'eta', 'etaOriginal', 'arrivedAt'] },
         { model: LeadtimeDelivery, as: 'items', attributes: ['id', 'qtyOrder', 'qtyReceived', 'qtyShort', 'qtyDamaged'] },
       ],
@@ -588,7 +602,7 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
   const blank = (d) => ({
     driverId: d.id, username: d.username, trips: 0, sellIn: 0, sellOut: 0, onTime: 0, late: 0, fmExcused: 0, etaChanged: 0,
     ordered: 0, received: 0, short: 0, damaged: 0, lossValue: 0, penalty: 0, penaltyCount: 0,
-    activeSJ: 0, waitingSJ: 0, fmPending: 0,
+    activeSJ: 0, waitingSJ: 0, fmPending: 0, fillSum: 0, fillCount: 0,
   });
   const byId = new Map(drivers.map((d) => [d.id, blank(d)]));
   for (const n of notes) {
@@ -604,6 +618,8 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
     for (const it of n.items) {
       k.ordered += it.qtyOrder; k.received += it.qtyReceived || 0; k.short += it.qtyShort || 0; k.damaged += it.qtyDamaged || 0;
     }
+    // Keterisian truk = muatan SJ ÷ kapasitas truknya
+    if (n.vehicle?.capacity) { k.fillSum += Math.min(1, n.items.reduce((a, x) => a + x.qtyOrder, 0) / n.vehicle.capacity); k.fillCount += 1; }
     k.lossValue += Number(n.lossValue || 0);
     k.penalty += Number(n.penalty || 0);
     if (Number(n.penalty) > 0) k.penaltyCount += 1;
@@ -620,6 +636,7 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
       ...k,
       onTimePct: counted ? Number(((k.onTime / counted) * 100).toFixed(1)) : null,
       fulfillmentPct: k.ordered ? Number(((k.received / k.ordered) * 100).toFixed(2)) : null,
+      fillPct: k.fillCount ? Number(((k.fillSum / k.fillCount) * 100).toFixed(1)) : null,
     };
   });
 };
@@ -640,7 +657,7 @@ const driverList = async (driverId, scope) => {
 };
 
 module.exports = {
-  SJError, getFull, list, driversWithLoad, heldSJOf, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
+  SJError, getFull, list, driversWithLoad, heldSJOf, sellInCapacity, pickVehicle, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
   advance, finishSJ, reportIssue, driverList, syncItems, changeEta, requestFM, decideFM, driverKpi, applyServiceLevel,
   PENALTY_THRESHOLD, PENALTY_RATE, MAX_ETA_SHIFT_DAYS,
 };

@@ -10,10 +10,10 @@ import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, S
 import StatusChip from "../detail/StatusChip";
 import { StepProgress, Timeline, DirectionTag } from "./TrackingTimeline";
 import PhotoGallery from "./PhotoGallery";
-import { getTrackingDetail, cancelShipment, assignDriver, getDrivers, decideFM } from "../../services/trackingService";
+import { getTrackingDetail, cancelShipment, assignDriver, getDrivers, decideFM, getVehicles } from "../../services/trackingService";
 import {
   LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isActiveSJ, isLateSJ, etaChanged, isEtaPushed,
-  todayIso, FM_STATUS, lastLog,
+  todayIso, FM_STATUS, lastLog, VEHICLE_TYPES, fillColor,
 } from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
 
@@ -115,7 +115,8 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
   const [drivers, setDrivers] = useState([]);
   const [panel, setPanel] = useState(null); // "cancel" | "assign" | "fmReject"
   const [reason, setReason] = useState("");
-  const [assign, setAssign] = useState({ driverId: "", vehiclePlate: "" });
+  const [assign, setAssign] = useState({ driverId: "", vehicleId: "" });
+  const [vehicles, setVehicles] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -128,7 +129,10 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
     getTrackingDetail(id).then((r) => r.success && setData(r.data));
   }, [id, refreshKey]);
   useEffect(() => {
-    if (isAdmin && panel === "assign") getDrivers().then((r) => r.success && setDrivers(r.data)); // selalu baru: status sibuk driver bisa berubah
+    if (isAdmin && panel === "assign") { // selalu baru: status sibuk driver / truk bisa berubah
+      getDrivers().then((r) => r.success && setDrivers(r.data));
+      getVehicles().then((r) => r.success && setVehicles(r.data));
+    }
   }, [isAdmin, panel]);
 
   if (!id) return null;
@@ -156,8 +160,8 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
   };
   const doAssign = () => {
     if (!assign.driverId) return setError("Choose a driver");
-    if (!assign.vehiclePlate.trim()) return setError("Fill in the truck plate number");
-    run(() => assignDriver(id, { driverId: parseInt(assign.driverId), vehiclePlate: assign.vehiclePlate.trim() }));
+    if (!assign.vehicleId) return setError("Choose a truck");
+    run(() => assignDriver(id, { driverId: parseInt(assign.driverId), vehicleId: parseInt(assign.vehicleId) }));
   };
 
   return (
@@ -248,11 +252,26 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                   {data.driver ? (
                     <>
                       <p className="text-sm font-semibold" style={{ color: "#1e293b" }}>{data.driver.username}</p>
-                      <p className="text-xs" style={{ color: "#64748b" }}>{data.vehiclePlate || "—"}{data.checkerName ? ` · verified with ${data.checkerName}` : ""}</p>
+                      <p className="text-xs" style={{ color: "#64748b" }}>
+                        {data.vehicle ? `${data.vehicle.type} ${data.vehicle.plate}` : data.vehiclePlate || "—"}{data.checkerName ? ` · verified with ${data.checkerName}` : ""}
+                      </p>
                     </>
                   ) : <p className="text-sm font-semibold" style={{ color: "#b45309" }}>No driver yet</p>}
+                  {/* Keterisian truk: muatan SJ ÷ kapasitas truk */}
+                  {data.vehicle && (() => {
+                    const load = (data.items || []).reduce((a, x) => a + x.qtyOrder, 0);
+                    const pct = Math.round((load / data.vehicle.capacity) * 100);
+                    return (
+                      <div className="mt-1.5">
+                        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#f1f5f9" }}>
+                          <div className="h-full rounded-full" style={{ width: `${Math.min(100, pct)}%`, background: fillColor(pct) }} />
+                        </div>
+                        <p className="text-[11px] mt-0.5" style={{ color: "#94a3b8" }}>{load.toLocaleString("id-ID")} / {data.vehicle.capacity.toLocaleString("id-ID")} cartons · {pct}% full</p>
+                      </div>
+                    );
+                  })()}
                   {isAdmin && active && data.trackingStep === 1 && panel !== "assign" && (
-                    <button onClick={() => { setPanel("assign"); setAssign({ driverId: data.driverId || "", vehiclePlate: data.vehiclePlate || "" }); setError(""); }}
+                    <button onClick={() => { setPanel("assign"); setAssign({ driverId: data.driverId || "", vehicleId: data.vehicleId || "" }); setError(""); }}
                       className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#2563eb" }}>
                       <UserCheck size={13} /> {data.driver ? "Change driver" : "Assign driver"}
                     </button>
@@ -273,7 +292,31 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                       return <option key={d.id} value={d.id} disabled={busy}>{d.username}{busy ? ` — busy (${d.busy.sjNo})` : ""}</option>;
                     })}
                   </select>
-                  <input value={assign.vehiclePlate} onChange={(e) => setAssign((a) => ({ ...a, vehiclePlate: e.target.value }))} placeholder="Truck plate, e.g. AD 8123 KA" style={inp} maxLength={15} />
+                  {/* Truk dari Armada: yang sedang jalan atau terlalu kecil untuk muatan SJ ini tidak bisa dipilih */}
+                  {(() => {
+                    const load = (data.items || []).reduce((a, x) => a + x.qtyOrder, 0);
+                    return (
+                      <select value={assign.vehicleId} onChange={(e) => setAssign((a) => ({ ...a, vehicleId: e.target.value }))} style={inp}>
+                        <option value="">Choose truck ({load.toLocaleString("id-ID")} ctn)</option>
+                        {Object.keys(VEHICLE_TYPES).map((type) => {
+                          const list = vehicles.filter((v) => v.type === type);
+                          return list.length ? (
+                            <optgroup key={type} label={type}>
+                              {list.map((v) => {
+                                const busy = v.busy && v.busy.id !== data.id;
+                                const small = v.capacity < load;
+                                return (
+                                  <option key={v.id} value={v.id} disabled={busy || small}>
+                                    {v.plate} · {v.capacity.toLocaleString("id-ID")} ctn{busy ? ` — busy (${v.busy.sjNo})` : small ? " — too small" : ""}
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          ) : null;
+                        })}
+                      </select>
+                    );
+                  })()}
                 </div>
                 {drivers.length > 0 && drivers.every((d) => d.busy && d.busy.id !== data.id) && (
                   <p className="text-xs font-semibold" style={{ color: "#b45309" }}>Every driver is holding another surat jalan. Wait until one finishes.</p>
@@ -341,4 +384,4 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
       </div>
     </div>
   );
-}
+} 

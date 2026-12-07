@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Truck } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
-import { stepLabel, TRUCK_CAPACITY } from "../constants/tracking";
+import { stepLabel } from "../constants/tracking";
+import { getVehicles } from "../services/trackingService";
 
 // Admin hanya bisa On Process / Cancelled. Delivered & Delayed diisi otomatis dari surat jalan (driver),
 // supaya stok tidak bisa masuk tanpa truk. Pesanan baru selalu On Process.
@@ -12,8 +13,7 @@ const RULES = {
   brandId: v.positiveInt("Brand"),
   subBrandId: v.positiveInt("Sub Brand"),
   productId: v.positiveInt("Product"),
-  qtyOrder: (val) => v.int("Qty Order", 1)(val)
-    || (parseInt(val) > TRUCK_CAPACITY ? `Max ${TRUCK_CAPACITY.toLocaleString("id-ID")} cartons per order (1 truck). Split it into several orders` : ""),
+  qtyOrder: v.int("Qty Order", 1), // batas atas (truk terbesar di Armada) dicek di bawah & di backend
   eta: (val, form) =>
     v.requiredDate("ETA")(val) || v.etaAfterFactory()(val, form),
   status: v.required("Status"),
@@ -73,6 +73,12 @@ function FormLeadtime({
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
   const { errors, validate, clearError } = useFormValidation(RULES);
+  // 1 pesanan maksimal sebesar truk terbesar di Master Armada (sama dengan aturan backend)
+  const [maxCap, setMaxCap] = useState(0);
+  const [qtyErr, setQtyErr] = useState("");
+  useEffect(() => {
+    if (isOpen) getVehicles().then((r) => r.success && setMaxCap(Math.max(0, ...r.data.map((x) => x.capacity))));
+  }, [isOpen]);
   // SKU yang SJ-nya sudah diterima driver tidak boleh diubah dari sini (kecuali catatan)
   const lockedSJ = !!editData?.deliveryNote && editData.deliveryNote.trackingStep >= 2;
   const arrived = !!editData && FINISHED.includes(editData.status); // sudah tiba → stok sudah masuk, hanya catatan
@@ -120,6 +126,9 @@ function FormLeadtime({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate(form)) return;
+    if (maxCap && parseInt(form.qtyOrder) > maxCap) {
+      return setQtyErr(`Max ${maxCap.toLocaleString("id-ID")} cartons per order (biggest truck). Split it into several orders`);
+    }
     setLoading(true);
     await onSubmit(
       {
@@ -229,12 +238,12 @@ function FormLeadtime({
             <input
               type="number"
               value={form.qtyOrder}
-              onChange={(e) => set("qtyOrder", e.target.value)}
+              onChange={(e) => { set("qtyOrder", e.target.value); setQtyErr(""); }}
               placeholder="0"
               style={ic(errors.qtyOrder)}
               min="1"
             />
-            <Err msg={errors.qtyOrder} />
+            <Err msg={errors.qtyOrder || qtyErr} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -276,7 +285,7 @@ function FormLeadtime({
           ) : (
             <div className="rounded-lg p-3 text-xs flex gap-2" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", color: "#475569" }}>
               <Truck size={15} className="shrink-0" style={{ color: "#2563eb" }} />
-              <span>New orders are <strong>On Process</strong> and automatically join a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, max {TRUCK_CAPACITY.toLocaleString("id-ID")} cartons per truck). <strong>Delivered / Delayed</strong> are set by the driver's trip, not here.</span>
+              <span>New orders are <strong>On Process</strong> and automatically join a <strong>Sell In surat jalan</strong> (same factory, departure date & ETA, up to {maxCap ? maxCap.toLocaleString("id-ID") : "…"} cartons = the biggest truck in Armada). <strong>Delivered / Delayed</strong> are set by the driver's trip, not here.</span>
             </div>
           )}
 

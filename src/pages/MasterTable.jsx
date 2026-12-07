@@ -7,6 +7,7 @@ import BrandSection from "../components/mastertable/BrandSection";
 import SubBrandTable from "../components/mastertable/SubBrandTable";
 import ProductTable from "../components/mastertable/ProductTable";
 import LocationSection from "../components/mastertable/LocationSection";
+import VehicleSection from "../components/mastertable/VehicleSection";
 import FormSubBrand from "../models/FormSubBrand";
 import FormProduct from "../models/FormProduct";
 import DeleteConfirmation from "../components/DeleteConfirmation";
@@ -172,6 +173,9 @@ function MasterTable() {
 
             {/* Locations (Order Tracking) */}
             <LocationSection onToast={showToast} />
+
+            {/* Armada (truk untuk surat jalan) */}
+            <VehicleSection onToast={showToast} />
           </div>
         </main>
       </div>

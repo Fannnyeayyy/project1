@@ -145,14 +145,15 @@ const applyStock = async (record, user = null) => {
 // masuk tanpa truk. Admin hanya bisa membatalkan (Cancelled) atau mengaktifkan lagi (On Process).
 const ADMIN_STATUS = ['On Process', 'Cancelled'];
 const FINISHED = ['Delivered', 'Delivered - Short', 'Delayed'];
-const checkQty = (qty) => {
-  const { TRUCK_CAPACITY } = require('../../utils/tracking.util');
-  if (parseInt(qty) > TRUCK_CAPACITY) throw new Error(`Maksimal ${TRUCK_CAPACITY} karton per pesanan (1 truk). Pecah jadi beberapa pesanan`);
+// 1 pesanan maksimal sebesar truk terbesar di Master Armada
+const checkQty = async (qty) => {
+  const max = await sjService().sellInCapacity();
+  if (parseInt(qty) > max) throw new Error(`Maksimal ${max} karton per pesanan (truk terbesar di Armada). Pecah jadi beberapa pesanan`);
 };
 
 const createLeadtime = async (input, user) => {
   const data = cleanTracking(input);
-  checkQty(data.qtyOrder);
+  await checkQty(data.qtyOrder);
   data.status = 'On Process';
   const record = await LeadtimeDelivery.create(data);
   await sjService().attachSellIn(record, user);
@@ -190,7 +191,7 @@ const updateLeadtime = async (id, input, user) => {
   if (data.status !== undefined && !ADMIN_STATUS.includes(data.status)) {
     throw new Error('Status Delivered / Delayed diisi otomatis dari surat jalan (driver). Admin hanya bisa On Process atau Cancelled');
   }
-  checkQty(data.qtyOrder ?? r.qtyOrder);
+  await checkQty(data.qtyOrder ?? r.qtyOrder);
   if (r.deliveryNoteId) await sjService().detachItem(r); // SJ belum diterima driver → susun ulang
   await r.update(data);
   if (r.status === 'On Process') await sjService().attachSellIn(r, user);

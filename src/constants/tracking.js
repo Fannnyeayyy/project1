@@ -51,7 +51,18 @@ export const addDaysIso = (iso, days) => {
   const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-export const TRUCK_CAPACITY = 1200; // karton per truk — sama dengan backend (utils/tracking.util.js)
+// Jenis truk Armada — kapasitas default (karton), sama dengan backend utils/tracking.util.js.
+// Perkiraan: 1 karton ±0,02 m³, ±85% ruang bak terpakai. Bisa diubah per truk di Master Table → Armada.
+export const VEHICLE_TYPES = {
+  "Wingbox":   { capacity: 1900, use: "Sell In",  size: "±45 m³ · 16 ton", color: "#7c3aed", bg: "#ede9fe" },
+  "Fuso":      { capacity: 850,  use: "Sell In",  size: "±20 m³ · 7 ton",  color: "#2563eb", bg: "#dbeafe" },
+  "CDD":       { capacity: 450,  use: "Sell Out", size: "±10 m³ · 4 ton",  color: "#0891b2", bg: "#cffafe" },
+  "CDE":       { capacity: 250,  use: "Sell Out", size: "±6 m³ · 2 ton",   color: "#059669", bg: "#d1fae5" },
+  "Blind Van": { capacity: 125,  use: "Sell Out", size: "±3 m³ · 0,8 ton", color: "#d97706", bg: "#fef3c7" },
+};
+export const vehicleLabel = (v) => (v ? `${v.type} ${v.plate}` : "");
+// Keterisian truk: muatan ÷ kapasitas
+export const fillColor = (pct) => (pct > 100 ? "#ef4444" : pct >= 90 ? "#f59e0b" : "#3b82f6");
 export const MAX_ETA_SHIFT_DAYS = 7; // sama dengan backend: driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
 
 // Force majeure: driver mengajukan, admin memutuskan. Disetujui = keterlambatan tidak dihitung di KPI driver

@@ -52,7 +52,8 @@ const EXPORT_COLUMNS = [
   { key: "damaged", label: "Damaged", render: (_, r) => sjTotals(r).damaged || "" },
   { key: "pct", label: "Fulfillment %", render: (_, r) => (sjTotals(r).pct != null ? Number(sjTotals(r).pct.toFixed(1)) : "") },
   { key: "driver", label: "Driver", render: (_, r) => r.driver?.username || "" },
-  { key: "vehiclePlate", label: "Truck", render: (v) => v || "" },
+  { key: "vehiclePlate", label: "Truck", render: (v, r) => (r.vehicle ? `${r.vehicle.type} ${r.vehicle.plate}` : v || "") },
+  { key: "fill", label: "Truck Fill %", render: (_, r) => (r.vehicle ? Math.round(((r.items || []).reduce((a, x) => a + x.qtyOrder, 0) / r.vehicle.capacity) * 100) : "") },
   { key: "eta", label: "ETA", render: (_, r) => nextEtaStop(r)?.eta || "" },
   { key: "etaOriginal", label: "ETA (original)", render: (_, r) => nextEtaStop(r)?.etaOriginal || "" },
   { key: "trackingStep", label: "Step", render: (v) => `${v}/${LAST_STEP} ${stepLabel(v)}` },
@@ -143,7 +144,7 @@ export default function OrderTracking() {
       (!driverId || String(r.driverId) === driverId) &&
       (!quick || (quick === "active" && r.status === "On Process") || (quick === "delayed" && r.status === "Delayed")
         || (quick === "late" && etaWarning(r)) || (quick === "fm" && r.fmStatus === "requested") || (quick === "nodriver" && isActiveSJ(r) && !r.driverId)) &&
-      [r.sjNo, r.vehiclePlate, r.driver?.username, routeText(r), ...(r.items || []).map((i) => i.product?.name)]
+      [r.sjNo, r.vehiclePlate, r.vehicle?.type, r.driver?.username, routeText(r), ...(r.items || []).map((i) => i.product?.name)]
         .some((v) => (v || "").toLowerCase().includes(q)));
   }, [rows, direction, status, driverId, quick, search]);
 
@@ -289,7 +290,7 @@ export default function OrderTracking() {
                           {r.driver ? (
                             <>
                               <span style={{ color: "#1e293b" }}>{r.driver.username}</span>
-                              <span className="block text-[11px]" style={{ color: "#94a3b8" }}>{r.vehiclePlate}</span>
+                              <span className="block text-[11px]" style={{ color: "#94a3b8" }}>{r.vehicle ? `${r.vehicle.type} ${r.vehicle.plate}` : r.vehiclePlate}</span>
                             </>
                           ) : <span className="text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: "#ede9fe", color: "#6d28d9" }}>Needs driver</span>}
                         </td>

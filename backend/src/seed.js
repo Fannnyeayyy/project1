@@ -25,7 +25,8 @@ const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-tabl
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Location } = require('./models/tracking.model');
 const { DeliveryNote, DeliveryStop, DeliveryLog } = require('./models/deliveryNote.model');
-const { TRUCK_CAPACITY } = require('./utils/tracking.util');
+const { TRUCK_CAPACITY, VEHICLE_TYPES } = require('./utils/tracking.util');
+const { Vehicle } = require('./models/vehicle.model');
 const StockMovement = require('./models/stockMovement.model');
 
 // ============================================================
@@ -460,7 +461,7 @@ async function main() {
   }
 
   // ---------- 4. Jalankan simulasi ----------
-  // Sell In  : pesanan ke pabrik dikumpulkan 2× seminggu (Senin & Kamis), digabung jadi truk (maks. TRUCK_CAPACITY karton)
+  // Sell In  : pesanan ke pabrik dikumpulkan 2× seminggu (Senin & Kamis), digabung jadi truk (maks. TRUCK_CAPACITY karton = Wingbox)
   //            → 1 truk = 1 Surat Jalan berisi banyak SKU. Pabrik memproses 5–12 hari, perjalanan 1–3 hari.
   // Sell Out : penjualan harian dicatat per minggu; 3 hari terakhir + hari ini dibuat Surat Jalan ber-driver (ada yang multi-drop)
   const ltRows = [];      // item SKU (tabel leadtime) — Sell In & Sell Out
@@ -606,8 +607,8 @@ async function main() {
       for (const pd of [...s.pending]) {
         const row = pd.row;
         if (pd.arriveKey === key) {
-          const short = rand() < 0.015 ? Math.min(row.qtyOrder, between(1, 2)) : 0;
-          const damaged = rand() < 0.025 ? Math.min(row.qtyOrder - short, between(1, 3)) : 0;
+          const short = rand() < 0.011 ? Math.min(row.qtyOrder, between(1, 2)) : 0;
+          const damaged = rand() < 0.019 ? Math.min(row.qtyOrder - short, between(1, 3)) : 0;
           Object.assign(row, { qtyLoaded: row.qtyOrder, qtyShort: short, qtyDamaged: damaged, qtyReceived: row.qtyOrder - short - damaged, stockApplied: true });
           const exp = addBatch(s, day, row.qtyReceived);
           moves.push({
@@ -972,6 +973,36 @@ async function main() {
     for (let i = sjLogs.length - 1; i >= 0; i--) if (sjLogs[i]._remove) sjLogs.splice(i, 1);
   }
 
+  // ── ARMADA: tiap SJ yang punya driver diberi truk sesuai muatannya ──
+  // Sell In → Wingbox / Fuso, Sell Out → CDD / CDE / Blind Van. Dipilih truk terkecil yang muat & sedang kosong,
+  // jadi 1 truk tidak dipakai 2 SJ di waktu yang sama (SJ aktif menahan truknya sampai selesai).
+  const FLEET = [
+    ['AD 1801 BA', 'Wingbox'], ['AD 1802 BA', 'Wingbox'], ['AD 1803 BA', 'Wingbox'], ['AD 1804 BA', 'Wingbox'],
+    ['AD 1851 BB', 'Fuso'], ['AD 1852 BB', 'Fuso'], ['AD 1853 BB', 'Fuso'],
+    ['AD 8123 KA', 'CDD'], ['AD 8456 KB', 'CDD'], ['AB 8789 KC', 'CDE'], ['AD 9012 KD', 'CDE'], ['AB 9345 KE', 'Blind Van'],
+  ].map(([plate, type], i) => ({ id: i + 1, plate, type, capacity: VEHICLE_TYPES[type].capacity, _use: VEHICLE_TYPES[type].use, _free: 0 }));
+  {
+    const loadOf = (n) => n._items.reduce((a, x) => a + x.qtyOrder, 0);
+    const startOf2 = (n) => new Date(`${n.departDate}T00:00:00`).getTime();
+    const endOf = (n) => (n.completedAt ? new Date(n.completedAt).getTime()
+      : n.status === 'Cancelled' ? startOf2(n) + 86400000 : Infinity); // aktif → truk tertahan
+    for (const n of keepNotes.filter((x) => x.driverId).sort((a, b) => startOf2(a) - startOf2(b) || a.id - b.id)) {
+      const load = loadOf(n);
+      const use = n.direction === 'inbound' ? 'Sell In' : 'Sell Out';
+      const fits = FLEET.filter((v) => v._use === use && v.capacity >= load).sort((a, b) => a.capacity - b.capacity);
+      const pool = fits.length ? fits : FLEET.filter((v) => v._use === use).sort((a, b) => b.capacity - a.capacity);
+      const start = startOf2(n);
+      const v = pool.find((x) => x._free <= start) || [...pool].filter((x) => x._free !== Infinity).sort((a, b) => a._free - b._free)[0] || pool[0];
+      v._free = Math.max(v._free, endOf(n));
+      const old = n.vehiclePlate;
+      n.vehicleId = v.id; n.vehiclePlate = v.plate;
+      if (old && old !== v.plate) {
+        for (const l of sjLogs) if (l.deliveryNoteId === n.id && l.note) l.note = l.note.split(old).join(`${v.type} ${v.plate}`);
+      }
+    }
+  }
+  await Vehicle.bulkCreate(FLEET.map(({ id, plate, type, capacity }) => ({ id, plate, type, capacity })));
+
   for (const note of keepNotes) {
     for (const it of note._items) {
       Object.assign(it, { trackingStep: note.trackingStep, driverId: note.driverId || null });
@@ -991,6 +1022,11 @@ async function main() {
   const cnt = (list) => list.reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
   const avgSku = (ltRows.filter((r) => r.direction === 'inbound').length / inNotes.length).toFixed(1);
   console.log(`[4/6] Surat Jalan Sell In: ${inNotes.length} truk (rata-rata ${avgSku} SKU/truk) — ` + Object.entries(cnt(inNotes)).map(([k, v]) => `${k} ${v}`).join(', '));
+  {
+    const used = keepNotes.filter((n) => n.vehicleId);
+    const fill = used.reduce((a, n) => a + Math.min(1, n._items.reduce((x, it) => x + it.qtyOrder, 0) / FLEET[n.vehicleId - 1].capacity), 0) / (used.length || 1);
+    console.log(`      Armada: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}%`);
+  }
   console.log(`      Sell Out ber-SJ: ${keepNotes.length - inNotes.length} · ${locs.length} lokasi · ${drivers.length} driver · item Leadtime Sell In ${ltRows.filter((r) => r.direction === 'inbound').length}`);
   void userIdByName;
 

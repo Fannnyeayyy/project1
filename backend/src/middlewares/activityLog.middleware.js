@@ -13,6 +13,7 @@ const {
 const { Location } = require('../models/tracking.model');
 const { stepLabel } = require('../utils/tracking.util');
 const { DeliveryNote } = require('../models/deliveryNote.model');
+const { Vehicle } = require('../models/vehicle.model');
 
 const ACTIONS = { POST: 'Tambah', PUT: 'Edit', DELETE: 'Hapus' };
 const ACCOUNT_LABEL = { indomaret: 'Indomaret', alfamart: 'Alfamart', mt: 'Modern Trade', gt: 'General Trade' };
@@ -38,6 +39,7 @@ const MODULES = [
   { pattern: /^\/api\/detail\/stock-distributor(?:\/(\d+))?$/, name: 'Stock Distributor',     model: StockDistributor,        label: detailLabel },
   { pattern: /^\/api\/detail\/forecast(?:\/(\d+))?$/,          name: 'Forecast',              model: Forecast,                label: detailLabel },
   { pattern: /^\/api\/location(?:\/(\d+))?$/, name: 'Location', model: Location, label: async (d) => d.name },
+  { pattern: /^\/api\/vehicle(?:\/(\d+))?$/, name: 'Armada', model: Vehicle, label: async (d) => `${d.plate} (${d.type})` },
   // Surat Jalan (Order Tracking)
   { pattern: /^\/api\/tracking$/, name: 'Order Tracking',
     label: async (d) => `Sell Out SJ · ${(d.stops || []).reduce((a, s) => a + (s.items || []).length, 0)} SKU · ${(d.stops || []).length} tujuan` },

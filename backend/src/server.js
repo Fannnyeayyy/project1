@@ -13,6 +13,7 @@ require('./models/master-table.model');
 require('./models/detail.model');
 require('./models/tracking.model');
 require('./models/stockMovement.model'); // Kartu Stok
+require('./models/vehicle.model'); // Armada
 require('./models/deliveryNote.model'); // Surat Jalan
 const { ensureTrackingColumns } = require('./utils/tracking.util');
 
@@ -44,6 +45,7 @@ ensureTrackingColumns(sequelize).then(() => sequelize.sync({ alter: false })).th
     console.log(`  GET/POST /api/detail/forecast`);
     console.log(`\n[ORDER TRACKING]`);
     console.log(`  GET/POST /api/location`);
+    console.log(`  GET/POST /api/vehicle (Armada)`);
     console.log(`  GET/POST /api/tracking (Surat Jalan) · PUT /:id/assign · POST /:id/cancel · POST /:id/fm · GET /kpi/drivers`);
     console.log(`  GET      /api/driver/sj · /api/driver/kpi · POST /api/driver/sj/:id/step · /issue · /eta · /fm`);
   });

@@ -19,6 +19,12 @@ export const tambahLocation = (d) => call(async () => (await api.post("/location
 export const editLocation   = (id, d) => call(async () => (await api.put(`/location/${id}`, d)).data);
 export const hapusLocation  = (id) => call(async () => (await api.delete(`/location/${id}`)).data);
 
+// Armada (Master Table): truk + kapasitas (karton). getVehicles juga mengembalikan SJ aktif yang memakai truk (busy)
+export const getVehicles   = () => call(async () => (await api.get("/vehicle")).data);
+export const tambahVehicle = (d) => call(async () => (await api.post("/vehicle", d)).data);
+export const editVehicle   = (id, d) => call(async () => (await api.put(`/vehicle/${id}`, d)).data);
+export const hapusVehicle  = (id) => call(async () => (await api.delete(`/vehicle/${id}`)).data);
+
 // ── SURAT JALAN: ADMIN / STAFF ─────────────────────────────────────────────
 export const getDrivers        = () => call(async () => (await api.get("/tracking/drivers")).data);
 export const getTrackingDetail = (id) => call(async () => (await api.get(`/tracking/${id}`)).data);
