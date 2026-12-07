@@ -5,10 +5,10 @@ import { CalendarDays } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 import StatCards from "../components/dashboard/StatCards";
-import LeadtimeLoseSales from "../components/dashboard/LeadtimeLoseSales";
 import ForecastCard from "../components/dashboard/ForecastCard";
 import BrandPerformanceCard from "../components/dashboard/BrandPerformanceCard";
 import NeedsAttention from "../components/dashboard/NeedsAttention";
+import OrderTrackingCard from "../components/dashboard/OrderTrackingCard";
 
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -361,13 +361,11 @@ export default function Dashboard() {
             />
           </div>
 
-          {/* Leadtime Status (semua channel) */}
+          {/* Pengiriman: Leadtime (ikut filter periode) + Order Tracking / surat jalan (live) */}
           <div className="mb-5">
-            <LeadtimeLoseSales
-              leadtimes={filteredLeadtimes}
-              standalone
-            />
+            <OrderTrackingCard leadtimes={filteredLeadtimes} periodPrefix={activePrefix} />
           </div>
+
 
           {/* Forecast + Brand Performance */}
           <div className="grid grid-cols-2 gap-5">
