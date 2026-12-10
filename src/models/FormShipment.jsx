@@ -2,23 +2,22 @@
  * FormShipment.jsx — buat SURAT JALAN SELL OUT (khusus admin)
  *   1 SJ = 1 truk (dari Master Trucks) + 1 driver, berangkat dari gudang hari ini.
  *   Muatan total tidak boleh melebihi kapasitas truk yang dipilih; truk yang sedang jalan tidak bisa dipilih.
- *   Tujuan bisa lebih dari 1 (multi-drop), urut sesuai rute; tiap tujuan punya ETA sendiri dan banyak SKU.
+ *   Tujuan bisa lebih dari 1 (multi-drop), urut sesuai rute; tiap tujuan banyak SKU.
+ *   Berangkat HARI INI, ETA otomatis = hari ini + 3 hari untuk semua tujuan (tidak bisa diketik).
  *   Qty tiap SKU dicek ke stok bebas gudang (stok − yang sudah dipesan SJ lain yang belum berangkat).
  * SJ Sell In TIDAK dibuat di sini: otomatis dari pesanan Leadtime (Detail → Leadtime, status On Process).
  */
 import { useEffect, useMemo, useState } from "react";
 import { X, AlertCircle, Plus, Trash2, Package, MapPin } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
-import { fullAddress, VEHICLE_TYPES, fillColor } from "../constants/tracking";
+import { fullAddress, VEHICLE_TYPES, fillColor, ETA_DAYS, CANCEL_AFTER_DAYS, addDaysIso, todayIso, fmtDay } from "../constants/tracking";
 import { CHANNELS } from "../constants/accounts";
 import { getLocations, getDrivers, getStockInfo, getVehicles } from "../services/trackingService";
 import { ambilSemuaProducts } from "../services/productService";
 
-const pad = (n) => String(n).padStart(2, "0");
-const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const MAX_STOPS = 5;
 const newItem = () => ({ key: Math.random().toString(36).slice(2), productId: "", qty: "" });
-const newStop = () => ({ key: Math.random().toString(36).slice(2), account: "", destinationId: "", eta: isoDay(new Date()), items: [newItem()] });
+const newStop = () => ({ key: Math.random().toString(36).slice(2), account: "", destinationId: "", items: [newItem()] });
 
 const ic = (err) => ({
   border: `1px solid ${err ? "#ef4444" : "#e2e8f0"}`, borderRadius: 8, padding: "8px 12px",
@@ -76,12 +75,9 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
   const check = () => {
     if (!driverId) return "Choose a driver";
     if (!vehicle) return "Choose a truck";
-    const today = isoDay(new Date());
     for (const [n, s] of stops.entries()) {
       const label = stops.length > 1 ? `Stop ${n + 1}: ` : "";
       if (!s.destinationId) return `${label}choose the customer`;
-      if (!s.eta || s.eta < today) return `${label}ETA can't be in the past`;
-      if (n > 0 && s.eta < stops[n - 1].eta) return `${label}ETA can't be earlier than the previous stop`;
       if (stops.slice(0, n).some((x) => x.destinationId === s.destinationId)) return `${label}customer already used in another stop`;
       const ids = s.items.map((i) => i.productId).filter(Boolean);
       if (!ids.length) return `${label}add at least 1 SKU`;
@@ -106,7 +102,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
     const res = await onSubmit({
       driverId: parseInt(driverId), vehicleId: parseInt(vehicleId), notes,
       stops: stops.map((s) => ({
-        destinationId: parseInt(s.destinationId), eta: s.eta,
+        destinationId: parseInt(s.destinationId),
         items: s.items.map((i) => ({ productId: parseInt(i.productId), qty: parseInt(i.qty) })),
       })),
     });
@@ -123,7 +119,10 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
         <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: "1px solid #f1f5f9" }}>
           <div>
             <span className="text-sm font-bold" style={{ color: "#1e293b" }}>New Sell Out Surat Jalan</span>
-            <p className="text-xs" style={{ color: "#94a3b8" }}>1 truck · from {warehouse?.name || "warehouse"} · departs today</p>
+            <p className="text-xs" style={{ color: "#94a3b8" }}>
+              1 truck · from {warehouse?.name || "warehouse"} · departs today · <strong style={{ color: "#475569" }}>ETA {fmtDay(addDaysIso(todayIso(), ETA_DAYS))}</strong> (auto, +{ETA_DAYS} days) ·
+              auto-cancel if not delivered by {fmtDay(addDaysIso(todayIso(), CANCEL_AFTER_DAYS))}
+            </p>
           </div>
           <button onClick={onClose} style={{ color: "#94a3b8" }}><X size={18} /></button>
         </div>
@@ -189,8 +188,8 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
                     </button>
                   ))}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="col-span-2">
+                <div>
+                  <div>
                     <SearchableDropdown
                       options={customers.map((l) => ({ value: l.id, label: `${l.name} · ${l.city || "—"}` }))}
                       value={s.destinationId}
@@ -199,7 +198,6 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
                       disabled={!s.account}
                     />
                   </div>
-                  <input type="date" min={n > 0 ? stops[n - 1].eta : isoDay(new Date())} value={s.eta} onChange={(e) => setStop(s.key, { eta: e.target.value })} style={ic(false)} title="ETA" />
                 </div>
                 {dest && <p className="text-xs" style={{ color: "#64748b" }}>{fullAddress(dest)}{dest.pic ? ` · ${dest.pic}` : ""}{dest.phone ? ` · ${dest.phone}` : ""}</p>}
 
@@ -240,7 +238,7 @@ export default function FormShipment({ isOpen, onClose, onSubmit }) {
           })}
 
           {stops.length < MAX_STOPS && (
-            <button type="button" onClick={() => setStops((ss) => [...ss, { ...newStop(), eta: ss[ss.length - 1].eta }])}
+            <button type="button" onClick={() => setStops((ss) => [...ss, newStop()])}
               className="w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5"
               style={{ border: "2px dashed #cbd5e1", color: "#475569" }}>
               <Plus size={14} /> Add another stop (multi-drop)

@@ -45,7 +45,8 @@ export function Timeline({ logs = [] }) {
     {open !== null && <Lightbox photos={all} index={open} onClose={() => setOpen(null)} onIndex={setOpen} />}
     <ol className="flex flex-col gap-3">
       {logs.map((l) => {
-        const issue = l.event === "issue";
+        // merah = kendala / telat · ungu = force majeure · abu = batal · oranye = admin · biru = langkah biasa
+        const issue = l.event === "issue" || l.event === "late" || l.event === "lateReason";
         const cancel = l.event === "cancel";
         const color = issue ? "#ef4444" : cancel ? "#6b7280" : l.event === "admin" ? "#d97706" : l.event === "eta" ? "#dc2626" : l.event === "fm" ? "#7c3aed" : "#2563eb";
         return (

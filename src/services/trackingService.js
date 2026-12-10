@@ -19,7 +19,7 @@ export const tambahLocation = (d) => call(async () => (await api.post("/location
 export const editLocation   = (id, d) => call(async () => (await api.put(`/location/${id}`, d)).data);
 export const hapusLocation  = (id) => call(async () => (await api.delete(`/location/${id}`)).data);
 
-// Armada (Master Table): truk + kapasitas (karton). getVehicles juga mengembalikan SJ aktif yang memakai truk (busy)
+// Trucks (Master Table): truk + kapasitas (karton). getVehicles juga mengembalikan SJ aktif yang memakai truk (busy)
 export const getVehicles   = () => call(async () => (await api.get("/vehicle")).data);
 export const tambahVehicle = (d) => call(async () => (await api.post("/vehicle", d)).data);
 export const editVehicle   = (id, d) => call(async () => (await api.put(`/vehicle/${id}`, d)).data);
@@ -40,6 +40,7 @@ export const getDriverKpi      = (params) => call(async () => (await api.get("/t
 export const getMySJ      = (scope = "active") => call(async () => (await api.get("/driver/sj", { params: { scope } })).data);
 export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/step`, body)).data);
 export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/issue`, body)).data); // { note, photos, latitude, longitude }
-export const changeEta    = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/eta`, body)).data);   // { eta, note, photos }
+export const explainDelay = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/late`, body)).data);  // { note, photos } — wajib kalau lewat ETA
+export const returnSJ     = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/returned`, body)).data); // batal otomatis: barang sudah kembali
 export const requestFM    = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/fm`, body)).data);    // { note, photos }
 export const getMyKpi     = (days = 90) => call(async () => (await api.get("/driver/kpi", { params: { days } })).data);

@@ -26,7 +26,7 @@ import FormShipment from "../models/FormShipment";
 import { getShipments, getDrivers, createShipment } from "../services/trackingService";
 import {
   DIRECTIONS, DIRECTION, TRACKING_STATUS, LAST_STEP, STEPS, stepLabel, sjTotals, fmtPct, fmtRp, fmtDayShort,
-  isActiveSJ, isLateSJ, currentStop, etaChanged, etaWarning, FM_STATUS,
+  isActiveSJ, isLateSJ, currentStop, cutoffOf, etaWarning, FM_STATUS,
 } from "../constants/tracking";
 import { currentRole } from "../constants/roles";
 import { exportToExcel } from "../utils/exportExcel";
@@ -55,7 +55,8 @@ const EXPORT_COLUMNS = [
   { key: "vehiclePlate", label: "Truck", render: (v, r) => (r.vehicle ? `${r.vehicle.type} ${r.vehicle.plate}` : v || "") },
   { key: "fill", label: "Truck Fill %", render: (_, r) => (r.vehicle ? Math.round(((r.items || []).reduce((a, x) => a + x.qtyOrder, 0) / r.vehicle.capacity) * 100) : "") },
   { key: "eta", label: "ETA", render: (_, r) => nextEtaStop(r)?.eta || "" },
-  { key: "etaOriginal", label: "ETA (original)", render: (_, r) => nextEtaStop(r)?.etaOriginal || "" },
+  { key: "cutoff", label: "Auto-cancel Date", render: (_, r) => (isActiveSJ(r) ? cutoffOf(r) || "" : "") },
+  { key: "autoCancelled", label: "Auto-cancelled", render: (v) => (v ? "Yes" : "") },
   { key: "trackingStep", label: "Step", render: (v) => `${v}/${LAST_STEP} ${stepLabel(v)}` },
   { key: "status", label: "Status" },
   { key: "penalty", label: "Driver Penalty (Rp)", render: (v) => v || "" },
@@ -130,7 +131,7 @@ export default function OrderTracking() {
 
   const counts = useMemo(() => ({
     active: rows.filter((r) => r.status === "On Process").length,
-    delayed: rows.filter((r) => r.status === "Delayed").length,
+    delayed: rows.filter((r) => r.status === "Delayed" || r.status === "Returning").length,
     late: rows.filter(etaWarning).length,
     fm: rows.filter((r) => r.fmStatus === "requested").length,
     nodriver: rows.filter((r) => isActiveSJ(r) && !r.driverId).length,
@@ -142,7 +143,7 @@ export default function OrderTracking() {
       (!direction || r.direction === direction) &&
       (!status || r.status === status) &&
       (!driverId || String(r.driverId) === driverId) &&
-      (!quick || (quick === "active" && r.status === "On Process") || (quick === "delayed" && r.status === "Delayed")
+      (!quick || (quick === "active" && r.status === "On Process") || (quick === "delayed" && (r.status === "Delayed" || r.status === "Returning"))
         || (quick === "late" && etaWarning(r)) || (quick === "fm" && r.fmStatus === "requested") || (quick === "nodriver" && isActiveSJ(r) && !r.driverId)) &&
       [r.sjNo, r.vehiclePlate, r.vehicle?.type, r.driver?.username, routeText(r), ...(r.items || []).map((i) => i.product?.name)]
         .some((v) => (v || "").toLowerCase().includes(q)));
@@ -176,8 +177,8 @@ export default function OrderTracking() {
 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 shrink-0">
             <SummaryCard icon={Truck} label="On Process" value={counts.active} color="#d97706" bg="#fef3c7" active={quick === "active"} onClick={() => toggle("active")} />
-            <SummaryCard icon={AlertTriangle} label="Delayed (issue / ETA)" value={counts.delayed} color="#ef4444" bg="#fee2e2" active={quick === "delayed"} onClick={() => toggle("delayed")} />
-            <SummaryCard icon={Clock} label="Past ETA or ETA moved" value={counts.late} color="#dc2626" bg="#fee2e2" active={quick === "late"} onClick={() => toggle("late")} />
+            <SummaryCard icon={AlertTriangle} label="Delayed / Returning" value={counts.delayed} color="#ef4444" bg="#fee2e2" active={quick === "delayed"} onClick={() => toggle("delayed")} />
+            <SummaryCard icon={Clock} label="Past ETA" value={counts.late} color="#dc2626" bg="#fee2e2" active={quick === "late"} onClick={() => toggle("late")} />
             <SummaryCard icon={ShieldAlert} label="Force majeure to review" value={counts.fm} color="#b45309" bg="#fef3c7" active={quick === "fm"} onClick={() => toggle("fm")} />
             <SummaryCard icon={UserX} label="Needs a driver" value={counts.nodriver} color="#7c3aed" bg="#ede9fe" active={quick === "nodriver"} onClick={() => toggle("nodriver")} />
           </div>
@@ -296,8 +297,9 @@ export default function OrderTracking() {
                         </td>
                         <td className="px-4 py-3 text-sm whitespace-nowrap" style={{ color: warn ? "#dc2626" : "#1e293b", fontWeight: warn ? 700 : 400 }}>
                           {fmtDayShort(stop?.eta)}
-                          {etaChanged(stop) && <span className="block text-[11px] font-normal" style={{ color: "#94a3b8" }}>was <s>{fmtDayShort(stop.etaOriginal)}</s></span>}
-                          {late ? <span className="block text-[11px]">past ETA</span> : warn ? <span className="block text-[11px]">ETA moved</span> : null}
+                          {r.status === "Returning" ? <span className="block text-[11px]" style={{ color: "#be185d" }}>returning</span>
+                            : late ? <span className="block text-[11px]">past ETA · cancels {fmtDayShort(cutoffOf(r))}</span> : null}
+                          {r.autoCancelled && <span className="block text-[11px] font-bold" style={{ color: "#64748b" }}>auto-cancelled</span>}
                         </td>
                         <td className="px-4 py-3"><MiniProgress step={r.trackingStep} status={r.status} /></td>
                         <td className="px-4 py-3 text-sm whitespace-nowrap">

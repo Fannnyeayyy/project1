@@ -153,19 +153,19 @@ export default function NeedsAttention({ leadtimes = [], loading = false }) {
   //   b. leadtime lama tanpa driver: Delayed dengan ETA 60 hari terakhir / ke depan
   const delayed = useMemo(() => {
     const tracked = shipments
-      .filter((n) => n.status === "On Process" || n.status === "Delayed")
-      .map((n) => ({ n, stop: currentStop(n) }))
+      .filter((n) => n.status === "On Process" || n.status === "Delayed" || n.status === "Returning")
+      .map((n) => ({ n, stop: currentStop(n) || (n.status === "Returning" ? (n.stops || []).find((s) => s.status === "cancelled") : null) }))
       .map(({ n, stop }) => ({ n, stop, days: daysFromToday(stop?.eta) }))
-      .filter((x) => x.n.status === "Delayed" || (x.days !== null && x.days < 0))
+      .filter((x) => x.n.status !== "On Process" || (x.days !== null && x.days < 0))
       .map(({ n, stop, days }) => ({
         days,
         key: `sj-${n.id}`,
         title: `${n.sjNo} · ${(n.items || []).length} SKU`,
         meta: `${DIRECTION[n.direction]?.arrow || ""} ${stop?.destination?.name || "—"}${n.stops?.length > 1 ? ` (+${n.stops.length - 1} stops)` : ""} · ${n.driver?.username || "no driver"} · ${n.trackingStep}/${LAST_STEP} ${stepLabel(n.trackingStep)}`
           + (n.status === "Delayed" && n.notes ? ` · ${n.notes}` : ""),
-        tag: days < 0 ? `${-days} day${days < -1 ? "s" : ""} late` : n.status === "Delayed" ? "Issue reported" : "Due today",
-        tagBg: days < 0 ? "#fee2e2" : "#fef3c7",
-        tagColor: days < 0 ? "#dc2626" : "#b45309",
+        tag: n.status === "Returning" ? "Auto-cancelled · returning" : days < 0 ? `${-days} day${days < -1 ? "s" : ""} late` : n.status === "Delayed" ? "Issue reported" : "Due today",
+        tagBg: n.status === "Returning" ? "#fce7f3" : days < 0 ? "#fee2e2" : "#fef3c7",
+        tagColor: n.status === "Returning" ? "#be185d" : days < 0 ? "#dc2626" : "#b45309",
         onClick: () => navigate("/order-tracking", { state: { openId: n.id } }),
       }));
     const manual = leadtimes

@@ -36,8 +36,8 @@ const LT_STATUS = [
 ];
 
 function TruckRow({ n, onOpen }) {
-  const stop = currentStop(n);
-  const warn = etaWarning(n) || n.status === "Delayed";
+  const stop = currentStop(n) || (n.stops || []).find((s) => s.status === "cancelled");
+  const warn = etaWarning(n) || n.status === "Delayed" || n.status === "Returning";
   const fm = FM_STATUS[n.fmStatus];
   const dir = DIRECTION[n.direction];
   const waiting = n.trackingStep === 1;
@@ -50,7 +50,9 @@ function TruckRow({ n, onOpen }) {
           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0" style={{ background: dir?.bg, color: dir?.color }}>{dir?.arrow} {dir?.label}</span>
           <span className="text-sm font-semibold whitespace-nowrap" style={{ color: "#1e293b" }}>{n.sjNo}</span>
         </div>
-        <span className="text-xs font-bold whitespace-nowrap" style={{ color: warn ? "#dc2626" : "#475569" }}>ETA {fmtDayShort(stop?.eta)}</span>
+        {n.status === "Returning"
+          ? <span className="text-xs font-bold whitespace-nowrap" style={{ color: "#be185d" }}>Returning</span>
+          : <span className="text-xs font-bold whitespace-nowrap" style={{ color: warn ? "#dc2626" : "#475569" }}>ETA {fmtDayShort(stop?.eta)}</span>}
       </div>
       <div className="flex items-center justify-between gap-2 text-xs" style={{ color: "#64748b" }}>
         <span className="flex items-center gap-1 min-w-0"><MapPin size={11} className="shrink-0" /><span className="truncate">{stop?.destination?.name || "—"}</span></span>
@@ -100,7 +102,7 @@ export default function OrderTrackingCard({ leadtimes = [], periodPrefix = "" })
 
   // Semua SJ yang belum selesai: bermasalah dulu, lalu yang sudah jalan, lalu yang belum mulai; masing-masing urut ETA
   const active = useMemo(() => {
-    const problem = (n) => Number(etaWarning(n) || n.status === "Delayed");
+    const problem = (n) => Number(etaWarning(n) || n.status === "Delayed" || n.status === "Returning");
     return rows.filter(isActiveSJ).sort((a, b) => problem(b) - problem(a)
       || Number(b.trackingStep >= 2) - Number(a.trackingStep >= 2)
       || (currentStop(a)?.eta || "").localeCompare(currentStop(b)?.eta || ""));

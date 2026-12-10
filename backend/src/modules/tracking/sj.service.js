@@ -4,10 +4,15 @@
  *   attachSellIn / detachItem : pesanan Leadtime (Sell In) otomatis masuk SJ — digabung per pabrik + tanggal keluar + ETA,
  *                               maks. kapasitas truk terbesar di Master Trucks (lebih → SJ baru = truk baru)
  *   pickVehicle               : truk dari Master Trucks — 1 truk = 1 SJ aktif, muatan ≤ kapasitas truk
- *   createSellOut             : admin membuat SJ Sell Out: driver, truk, beberapa tujuan (multi-drop), banyak SKU per tujuan
+ *   createSellOut             : admin membuat SJ Sell Out: driver, truk, beberapa tujuan (multi-drop), banyak SKU per tujuan.
+ *                               Berangkat HARI INI, ETA otomatis = hari ini + ETA_DAYS (3) untuk semua tujuan
  *   assignDriver / cancelSJ   : admin memilih driver (sebelum diterima) / membatalkan SJ
  *   advance / reportIssue     : alur driver per tahap (lihat utils/tracking.util.js)
- *   changeEta                 : driver memundurkan ETA kalau akan telat (maks. 7 hari dari ETA awal) → indikator merah
+ *   sweepOverdue              : dijalankan server tiap 10 menit —
+ *                                 lewat ETA & belum check in → Delayed (driver wajib isi alasan sebelum lanjut)
+ *                                 hari ke-CANCEL_AFTER_DAYS (10) & belum check in → batal otomatis:
+ *                                   belum berangkat → Cancelled · sudah di jalan → Returning (barang dibawa balik)
+ *   explainDelay / returnSJ   : driver mengisi alasan telat / konfirmasi barang sudah kembali (stok Sell Out masuk lagi)
  *   requestFM / decideFM      : force majeure — driver mengajukan, admin menyetujui / menolak (disetujui = tidak dihitung KPI)
  *   driverKpi                 : KPI driver — tepat waktu, pemenuhan, kurang/rusak, denda
  *   applyServiceLevel         : SJ Sell Out selesai → Service Level bulan itu (kurang + rusak = lose sales)
@@ -23,14 +28,15 @@ const { Location } = require('../../models/tracking.model');
 const { DeliveryNote, DeliveryStop, DeliveryLog } = require('../../models/deliveryNote.model');
 const repo = require('../detail/detail.repository');
 const { getPriceForDate } = require('../../utils/productPrice.util');
-const { stepLabel, LAST_STEP, TRUCK_CAPACITY, ACTIVE_SJ_STATUS } = require('../../utils/tracking.util');
+const {
+  stepLabel, LAST_STEP, TRUCK_CAPACITY, ACTIVE_SJ_STATUS, RUNNING_SJ_STATUS, ETA_DAYS, CANCEL_AFTER_DAYS,
+} = require('../../utils/tracking.util');
 const { Vehicle } = require('../../models/vehicle.model');
 const { savePhotos } = require('../../utils/upload.util');
 
 const ACCOUNTS = ['indomaret', 'alfamart', 'mt', 'gt'];
 const PENALTY_THRESHOLD = 1000000; // salah kirim (kurang + rusak) di atas Rp1 juta → driver menanggung
 const PENALTY_RATE = 0.1;          // 10% dari nilai barang
-const MAX_ETA_SHIFT_DAYS = 7;      // driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
 const DONE_STATUS = ['Delivered', 'Delivered - Short'];
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -102,18 +108,19 @@ const nextSjNo = async (date = new Date()) => {
 };
 
 // Samakan tahap/status/driver semua item dengan SJ-nya.
-// Item yang tujuannya sudah selesai (status Delivered) tidak diubah statusnya lagi.
+// Item yang sudah final (Delivered / Cancelled) tidak diubah statusnya lagi — penting untuk multi-drop
+// yang sebagian tujuannya sudah terkirim lalu sisanya batal.
+const ITEM_STATUS = { 'Delivered - Short': 'Delivered', Returning: null }; // Returning: item batal sudah diset sendiri
 const syncItems = async (note, extra = {}) => {
   const where = { deliveryNoteId: note.id };
   await LeadtimeDelivery.update(
     { trackingStep: note.trackingStep, driverId: note.driverId, originId: note.originId, shipmentNo: note.sjNo, ...extra },
     { where },
   );
-  const itemStatus = note.status === 'Delivered - Short' ? 'Delivered' : note.status;
-  await LeadtimeDelivery.update(
-    { status: itemStatus },
-    { where: itemStatus === 'Delivered' || itemStatus === 'Cancelled' ? where : { ...where, status: { [Op.ne]: 'Delivered' } } },
-  );
+  const itemStatus = note.status in ITEM_STATUS ? ITEM_STATUS[note.status] : note.status;
+  if (itemStatus) {
+    await LeadtimeDelivery.update({ status: itemStatus }, { where: { ...where, status: { [Op.notIn]: ['Delivered', 'Cancelled'] } } });
+  }
 };
 
 // ══════════════════════ SELL IN — otomatis dari Leadtime ══════════════════════
@@ -222,9 +229,6 @@ const createSellOut = async (body, user) => {
     const dest = s.destinationId ? await Location.findByPk(s.destinationId) : null;
     if (!dest || dest.type !== 'customer') { errors.stops = `${label}pilih customer`; break; }
     if (!ACCOUNTS.includes(dest.account)) { errors.stops = `${label}customer belum punya channel`; break; }
-    if (!s.eta || s.eta < today) { errors.stops = `${label}ETA wajib diisi dan tidak boleh sebelum hari ini`; break; }
-    // ETA multi-drop harus urut sesuai rute
-    if (i > 0 && s.eta < stops[i - 1].eta) { errors.stops = `${label}ETA tidak boleh lebih awal dari tujuan sebelumnya`; break; }
     if (stops.slice(0, i).some((x) => String(x.destinationId) === String(s.destinationId))) { errors.stops = `${label}customer sudah ada di tujuan lain`; break; }
     const items = Array.isArray(s.items) ? s.items : [];
     if (!items.length) { errors.stops = `${label}tambahkan minimal 1 SKU`; break; }
@@ -254,20 +258,21 @@ const createSellOut = async (body, user) => {
   }
 
   const departDate = today;
+  const eta = addDaysIso(today, ETA_DAYS); // ETA otomatis, sama untuk semua tujuan — tidak bisa diketik admin
   const note = await DeliveryNote.create({
     sjNo: await nextSjNo(), direction: 'outbound', originId: warehouse.id, driverId: driver.id, vehicleId: vehicle.id, vehiclePlate: plate, departDate,
     notes: body.notes ? String(body.notes).trim().slice(0, 500) : null,
   });
   let totalQty = 0;
   for (const [i, s] of checked.entries()) {
-    const stop = await DeliveryStop.create({ deliveryNoteId: note.id, seq: i + 1, destinationId: s.dest.id, account: s.dest.account, eta: s.eta, etaOriginal: s.eta });
+    const stop = await DeliveryStop.create({ deliveryNoteId: note.id, seq: i + 1, destinationId: s.dest.id, account: s.dest.account, eta, etaOriginal: eta });
     for (const it of s.items) {
       const p = it._product;
       const qty = parseInt(it.qty);
       totalQty += qty;
       await LeadtimeDelivery.create({
         direction: 'outbound', account: s.dest.account, brandId: p.sub_brand.brandId, subBrandId: p.subBrandId, productId: p.id,
-        qtyOrder: qty, tanggalKeluarPabrik: departDate, eta: s.eta, status: 'On Process',
+        qtyOrder: qty, tanggalKeluarPabrik: departDate, eta, status: 'On Process',
         deliveryNoteId: note.id, stopId: stop.id, originId: warehouse.id, destinationId: s.dest.id,
         driverId: driver.id, trackingStep: 1, shipmentNo: note.sjNo,
       });
@@ -304,7 +309,7 @@ const assignDriver = async (id, body, user) => {
 const cancelSJ = async (id, reason, user) => {
   const note = await DeliveryNote.findByPk(id, { include: [{ model: LeadtimeDelivery, as: 'items' }] });
   if (!note) throw new SJError('Surat jalan tidak ditemukan', 404);
-  if (!ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  if (!RUNNING_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
   if (note.trackingStep >= 6) throw new SJError('Driver sudah sampai di tujuan — selesaikan pengirimannya, jangan dibatalkan', 400);
   const text = String(reason || '').trim();
   if (!text) throw new SJError('Alasan pembatalan wajib diisi');
@@ -327,7 +332,17 @@ const cancelSJ = async (id, reason, user) => {
 
 // ══════════════════════ DRIVER ══════════════════════
 const toInt = (v) => (v === '' || v === null || v === undefined ? NaN : parseInt(v));
-const currentStop = (note) => note.stops.find((s) => s.status !== 'done');
+const currentStop = (note) => note.stops.find((s) => s.status === 'pending' || s.status === 'arrived');
+// Tujuan saat ini sudah lewat ETA tapi belum check in?
+const lateStop = (note, today = isoDay()) => {
+  const s = currentStop(note);
+  return s && s.status === 'pending' && s.eta < today ? s : null;
+};
+// Driver wajib menjelaskan keterlambatan di tujuan ini sebelum bisa lanjut
+const needsDelayReason = (note) => {
+  const s = lateStop(note);
+  return !!s && note.trackingStep >= 2 && !(note.logs || []).some((l) => l.event === 'lateReason' && l.stopId === s.id);
+};
 
 // 1 driver hanya boleh menjalankan 1 SJ (yang sudah diterima & belum selesai)
 const activeSJOf = (driverId, exceptId) => DeliveryNote.findOne({
@@ -346,7 +361,9 @@ const lossOf = async (items) => {
 const advance = async (id, driver, body, gps = {}) => {
   const note = await getFull(id);
   if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
-  if (!ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  if (note.status === 'Returning') throw new SJError('SJ ini dibatalkan otomatis — bawa barang kembali, lalu tekan "Returned"', 400);
+  if (!RUNNING_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  if (needsDelayReason(note)) throw new SJError(`Sudah lewat ETA (${lateStop(note).eta}) — isi alasan telat dulu`, 409);
   const step = note.trackingStep;
   const next = step + 1;
   if (body.step !== undefined && toInt(body.step) !== next) throw new SJError('Tahap surat jalan sudah berubah, muat ulang halaman', 409);
@@ -454,6 +471,11 @@ const advance = async (id, driver, body, gps = {}) => {
   }
   if (next === 8) throw new SJError('Tahap tidak valid', 400);
 
+  // Status setelah langkah ini: masih Delayed kalau tujuan yang dituju sudah lewat ETA & belum check in
+  if (!finished && next !== 6) {
+    const target = next === 7 ? note.stops.find((s) => s.id !== stop.id && s.status === 'pending') : stop;
+    if (target && target.status === 'pending' && target.eta < isoDay()) upd.status = 'Delayed';
+  }
   await note.update(upd);
   await log(note, driver, entry);
 
@@ -473,6 +495,10 @@ const finishSJ = async (note, user, at = new Date()) => {
     trackingStep: LAST_STEP, status: received < ordered ? 'Delivered - Short' : 'Delivered', completedAt: at, lossValue, penalty,
   });
   await syncItems(note);
+  // Tiba setelah ETA → item berstatus Delayed (terlambat) di Leadtime, sama seperti data lama
+  const stops = await DeliveryStop.findAll({ where: { deliveryNoteId: note.id } });
+  const lateIds = stops.filter((s) => s.arrivedAt && isoDay(new Date(s.arrivedAt)) > s.eta).map((s) => s.id);
+  if (lateIds.length) await LeadtimeDelivery.update({ status: 'Delayed' }, { where: { deliveryNoteId: note.id, stopId: { [Op.in]: lateIds }, status: 'Delivered' } });
   if (note.direction === 'inbound') for (const it of items) await repo.applyStock(it, user); // stok + qty diterima baik
   if (note.direction === 'outbound') await applyServiceLevel(items, at);
   const pct = ordered ? ((received / ordered) * 100).toFixed(1) : '0';
@@ -513,37 +539,111 @@ const applyServiceLevel = async (items, at = new Date()) => {
   }
 };
 
-// ══════════════════════ ETA & FORCE MAJEURE ══════════════════════
-// Driver memundurkan ETA tujuan yang sedang dituju. Tujuan sesudahnya ikut mundur supaya urutan rute tetap benar.
-const changeEta = async (id, driver, body, gps = {}) => {
+// ══════════════════════ TELAT, BATAL OTOMATIS, BARANG BALIK ══════════════════════
+const SYSTEM = { id: null, username: 'system' };
+const cutoffOf = (note) => addDaysIso(note.departDate, CANCEL_AFTER_DAYS); // mulai tanggal ini SJ dibatalkan otomatis
+
+// Driver menjelaskan kenapa telat di tujuan saat ini (wajib sebelum bisa lanjut langkah berikutnya)
+const explainDelay = async (id, driver, body, gps = {}) => {
   const note = await getFull(id);
   if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
-  if (!ACTIVE_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
-  if (note.trackingStep < 2) throw new SJError('Terima SJ dulu sebelum mengubah ETA', 400);
-  const stop = currentStop(note);
-  if (!stop) throw new SJError('Semua tujuan sudah selesai', 400);
-  if (stop.status === 'arrived') throw new SJError('Sudah check in di tujuan ini, ETA tidak bisa diubah', 400);
-  const eta = String(body.eta || '').slice(0, 10);
-  const max = addDaysIso(stop.etaOriginal || stop.eta, MAX_ETA_SHIFT_DAYS);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(eta)) throw new SJError('Pilih tanggal ETA baru');
-  if (eta < isoDay()) throw new SJError('ETA baru tidak boleh sebelum hari ini');
-  if (eta <= stop.eta) throw new SJError(`ETA baru harus setelah ETA sekarang (${stop.eta})`);
-  if (eta > max) throw new SJError(`ETA maksimal mundur ${MAX_ETA_SHIFT_DAYS} hari dari ETA awal (paling lambat ${max})`);
+  if (!RUNNING_SJ_STATUS.includes(note.status)) throw new SJError(`Surat jalan sudah ${note.status}`, 400);
+  const stop = lateStop(note);
+  if (!stop) throw new SJError('Belum lewat ETA, tidak perlu alasan telat', 400);
   const reason = String(body.note || '').trim();
-  if (!reason) throw new SJError('Alasan perubahan ETA wajib diisi');
-
-  const old = stop.eta;
-  await stop.update({ eta, etaOriginal: stop.etaOriginal || old });
-  for (const s of note.stops.filter((x) => x.seq > stop.seq && x.status !== 'done' && x.eta < eta)) {
-    await s.update({ eta, etaOriginal: s.etaOriginal || s.eta });
-  }
+  if (!reason) throw new SJError('Alasan telat wajib diisi');
   await note.update({ status: 'Delayed' });
   await syncItems(note);
   await log(note, driver, {
-    event: 'eta', step: note.trackingStep, stopId: stop.id, label: 'ETA Updated',
-    note: `${stop.destination?.name}: ${old} → ${eta} · ${reason.slice(0, 400)}`, photos: savePhotos(body.photos), ...gps,
+    event: 'lateReason', step: note.trackingStep, stopId: stop.id, label: 'Delay Explained',
+    note: `${stop.destination?.name} (ETA ${stop.eta}): ${reason.slice(0, 400)}`, photos: savePhotos(body.photos), ...gps,
   });
   return getFull(note.id);
+};
+
+// Batal otomatis. Tujuan yang sudah selesai tetap terkirim; sisanya batal.
+//   belum berangkat (tahap < 5) → Cancelled, barang masih di gudang
+//   sudah di jalan              → Returning, driver membawa barang balik lalu menekan "Returned"
+const autoCancel = async (note, at = new Date()) => {
+  const open = note.stops.filter((s) => s.status === 'pending');
+  const openIds = open.map((s) => s.id);
+  const openItems = note.items.filter((it) => openIds.includes(it.stopId));
+  for (const s of open) await s.update({ status: 'cancelled' });
+  for (const it of openItems) await it.update({ status: 'Cancelled', qtyReceived: 0 });
+  const onRoad = note.trackingStep >= 5;
+  const cartons = openItems.reduce((a, x) => a + (onRoad ? (x.qtyLoaded ?? x.qtyOrder) : x.qtyOrder), 0);
+  const names = open.map((s) => s.destination?.name).join(', ');
+  const why = `Lewat ${CANCEL_AFTER_DAYS} hari sejak berangkat (${note.departDate}) dan belum sampai`;
+  if (onRoad) {
+    await note.update({ status: 'Returning', autoCancelled: true });
+    await syncItems(note);
+    await log(note, SYSTEM, {
+      event: 'cancel', step: note.trackingStep, label: 'Auto-cancelled — Returning',
+      note: `${why} · ${names} batal · ${cartons} karton dibawa balik ke ${note.direction === 'inbound' ? 'pabrik' : 'gudang'}`,
+    });
+  } else {
+    await note.update({ status: 'Cancelled', autoCancelled: true, completedAt: at });
+    await syncItems(note);
+    if (note.direction === 'outbound') await applyServiceLevel(note.items, at); // customer tidak dapat barang → lose sales
+    await log(note, SYSTEM, { event: 'cancel', step: note.trackingStep, label: 'Auto-cancelled', note: `${why} · truk belum berangkat` });
+  }
+};
+
+// Driver sudah membawa barang kembali → stok Sell Out masuk lagi ke batch asalnya, SJ ditutup
+const returnSJ = async (id, driver, body, gps = {}) => {
+  const note = await getFull(id);
+  if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
+  if (note.status !== 'Returning') throw new SJError('SJ ini tidak sedang dalam perjalanan balik', 400);
+  const at = new Date();
+  let restored = 0;
+  const back = note.items.filter((it) => it.status === 'Cancelled');
+  if (note.direction === 'outbound') {
+    for (const it of back) {
+      const batches = JSON.parse(it.stockBatches || '[]');
+      if (!batches.length) continue;
+      await repo.restoreStock(it, batches, driver);
+      restored += batches.reduce((a, b) => a + b.qty, 0);
+      await it.update({ stockApplied: false, stockBatches: null });
+    }
+  }
+  const delivered = note.stops.some((s) => s.status === 'done');
+  const where = note.direction === 'inbound' ? 'pabrik' : 'gudang';
+  if (delivered) { // multi-drop: sebagian tujuan sudah terkirim → hitung seperti selesai (tidak penuh)
+    await finishSJ(note, driver, at);
+    await note.update({ status: 'Delivered - Short' });
+  } else {
+    await note.update({ status: 'Cancelled', completedAt: at, stockApplied: false });
+    await syncItems(note);
+    if (note.direction === 'outbound') await applyServiceLevel(note.items, at);
+  }
+  await log(note, driver, {
+    event: 'step', step: note.trackingStep, label: `Returned to ${note.direction === 'inbound' ? 'factory' : 'warehouse'}`,
+    note: [`Barang kembali ke ${where}`, restored ? `${restored} karton masuk lagi ke stok` : null, String(body.note || '').trim() || null].filter(Boolean).join(' · '),
+    photos: savePhotos(body.photos), ...gps,
+  });
+  return getFull(note.id);
+};
+
+// Dijalankan server saat nyala & tiap 10 menit
+const sweepOverdue = async (now = new Date()) => {
+  const today = isoDay(now);
+  const notes = await DeliveryNote.findAll({ where: { status: { [Op.in]: RUNNING_SJ_STATUS } }, include: fullInclude(), order: fullOrder });
+  let delayed = 0; let cancelled = 0;
+  for (const n of notes) {
+    const stop = currentStop(n);
+    if (!stop || stop.status === 'arrived') continue; // sudah check in → selesaikan normal walau lewat batas
+    if (today >= cutoffOf(n)) { await autoCancel(n, now); cancelled += 1; continue; }
+    if (stop.eta < today && !n.logs.some((l) => l.event === 'late' && l.stopId === stop.id)) {
+      await n.update({ status: 'Delayed' });
+      await syncItems(n);
+      await log(n, SYSTEM, {
+        event: 'late', step: n.trackingStep, stopId: stop.id, label: 'Past ETA',
+        note: `${stop.destination?.name}: ETA ${stop.eta} terlewat · driver wajib isi alasan · batal otomatis ${cutoffOf(n)}`,
+      });
+      delayed += 1;
+    }
+  }
+  return { delayed, cancelled };
 };
 
 // Force majeure (bencana, jalan ditutup, dll.): driver mengajukan, admin memutuskan.
@@ -584,7 +684,11 @@ const decideFM = async (id, body, user) => {
 //   force majeure disetujui → tidak dihitung di persentase tepat waktu
 //   pemenuhan    = qty diterima / qty SJ; kurang = tanggung jawab driver; rusak = lose sales; denda dari SJ
 const driverKpi = async ({ from, to, driverId } = {}) => {
-  const where = { status: { [Op.in]: DONE_STATUS }, driverId: { [Op.ne]: null } };
+  // Selesai + yang dibatalkan sistem karena lewat batas hari (keduanya dihitung pada tanggal ditutup)
+  const where = {
+    driverId: { [Op.ne]: null },
+    [Op.or]: [{ status: { [Op.in]: DONE_STATUS } }, { status: 'Cancelled', autoCancelled: true }],
+  };
   if (driverId) where.driverId = parseInt(driverId);
   if (from || to) {
     where.completedAt = {};
@@ -594,7 +698,7 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
   const [notes, drivers, active] = await Promise.all([
     DeliveryNote.findAll({
       where,
-      attributes: ['id', 'driverId', 'direction', 'status', 'fmStatus', 'lossValue', 'penalty', 'completedAt'],
+      attributes: ['id', 'driverId', 'direction', 'status', 'fmStatus', 'autoCancelled', 'lossValue', 'penalty', 'completedAt'],
       include: [
         { model: Vehicle, as: 'vehicle', paranoid: false, attributes: ['capacity'] },
         { model: DeliveryStop, as: 'stops', attributes: ['id', 'eta', 'etaOriginal', 'arrivedAt'] },
@@ -605,19 +709,22 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
     DeliveryNote.findAll({ where: { status: { [Op.in]: ACTIVE_SJ_STATUS }, driverId: { [Op.ne]: null } }, attributes: ['driverId', 'trackingStep', 'fmStatus'] }),
   ]);
   const blank = (d) => ({
-    driverId: d.id, username: d.username, trips: 0, sellIn: 0, sellOut: 0, onTime: 0, late: 0, fmExcused: 0, etaChanged: 0,
+    driverId: d.id, username: d.username, trips: 0, sellIn: 0, sellOut: 0, onTime: 0, late: 0, fmExcused: 0, autoCancelled: 0,
     ordered: 0, received: 0, short: 0, damaged: 0, lossValue: 0, penalty: 0, penaltyCount: 0,
-    activeSJ: 0, waitingSJ: 0, fmPending: 0, fillSum: 0, fillCount: 0,
+    activeSJ: 0, waitingSJ: 0, fmPending: 0, fillSum: 0, fillCount: 0, lateFromPartial: 0,
   });
   const byId = new Map(drivers.map((d) => [d.id, blank(d)]));
   for (const n of notes) {
     const k = byId.get(n.driverId);
     if (!k) continue;
+    const fm = n.fmStatus === 'approved';
+    if (n.autoCancelled && !fm) k.autoCancelled += 1;
+    if (n.status === 'Cancelled') { if (fm) k.fmExcused += 1; continue; } // batal total: tidak ada barang terkirim
     k.trips += 1;
+    if (n.autoCancelled && !fm) k.lateFromPartial += 1; // multi-drop: sebagian terkirim, sisanya batal otomatis
     k[n.direction === 'inbound' ? 'sellIn' : 'sellOut'] += 1;
     const late = n.stops.some((s) => !s.arrivedAt || isoDay(new Date(s.arrivedAt)) > (s.etaOriginal || s.eta));
-    if (n.stops.some((s) => s.etaOriginal && s.eta !== s.etaOriginal)) k.etaChanged += 1;
-    if (n.fmStatus === 'approved') k.fmExcused += 1;
+    if (fm) k.fmExcused += 1;
     else if (late) k.late += 1;
     else k.onTime += 1;
     for (const it of n.items) {
@@ -636,7 +743,10 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
     if (a.fmStatus === 'requested') k.fmPending += 1;
   }
   return [...byId.values()].map((k) => {
-    const counted = k.onTime + k.late;
+    // Batal otomatis (tanpa force majeure) ikut menurunkan on-time %.
+    // Yang sebagian tujuannya sudah terkirim sudah terhitung "late" di atas → jangan dihitung dua kali.
+    const fullyCancelled = k.autoCancelled - k.lateFromPartial;
+    const counted = k.onTime + k.late + fullyCancelled;
     return {
       ...k,
       onTimePct: counted ? Number(((k.onTime / counted) * 100).toFixed(1)) : null,
@@ -650,7 +760,7 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
 // History dibatasi 30 SJ terakhir: ambil id-nya dulu, baru data lengkapnya (jauh lebih ringan daripada ambil semua lalu dipotong)
 const driverList = async (driverId, scope) => {
   const history = scope === 'history';
-  const where = { driverId, status: { [Op.in]: history ? ['Delivered', 'Delivered - Short', 'Cancelled'] : ACTIVE_SJ_STATUS } };
+  const where = { driverId, status: { [Op.in]: history ? ['Delivered', 'Delivered - Short', 'Cancelled'] : ACTIVE_SJ_STATUS } }; // aktif termasuk Returning
   if (history) {
     const ids = await DeliveryNote.findAll({ where, attributes: ['id'], order: [['departDate', 'DESC'], ['id', 'DESC']], limit: 30, raw: true });
     where.id = { [Op.in]: ids.map((x) => x.id) };
@@ -663,6 +773,7 @@ const driverList = async (driverId, scope) => {
 
 module.exports = {
   SJError, getFull, list, driversWithLoad, heldSJOf, sellInCapacity, pickVehicle, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
-  advance, finishSJ, reportIssue, driverList, syncItems, changeEta, requestFM, decideFM, driverKpi, applyServiceLevel,
-  PENALTY_THRESHOLD, PENALTY_RATE, MAX_ETA_SHIFT_DAYS,
+  advance, finishSJ, reportIssue, driverList, syncItems, requestFM, decideFM, driverKpi, applyServiceLevel,
+  explainDelay, returnSJ, sweepOverdue, autoCancel, needsDelayReason, cutoffOf,
+  PENALTY_THRESHOLD, PENALTY_RATE,
 };

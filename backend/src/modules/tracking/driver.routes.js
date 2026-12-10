@@ -3,7 +3,8 @@
  *   GET  /api/driver/sj?scope=active|history
  *   POST /api/driver/sj/:id/step   { step, items: [...], checkerName, receivedBy, note, photos[], latitude, longitude }
  *   POST /api/driver/sj/:id/issue  { note, photos[], latitude, longitude }  → Lapor Kendala (status Delayed)
- *   POST /api/driver/sj/:id/eta    { eta, note, photos[] }  → mundurkan ETA (maks. 7 hari dari ETA awal)
+ *   POST /api/driver/sj/:id/late     { note, photos[] }     → alasan telat (wajib kalau lewat ETA, sebelum bisa lanjut)
+ *   POST /api/driver/sj/:id/returned { note, photos[] }     → SJ batal otomatis: barang sudah dibawa balik (stok Sell Out kembali)
  *   POST /api/driver/sj/:id/fm     { note, photos[] }       → ajukan force majeure (diputuskan admin)
  *   GET  /api/driver/kpi?days=90   → KPI driver sendiri
  * Tahapan & aturannya ada di sj.service.js.
@@ -55,7 +56,8 @@ const withPhotos = (fn, message) => async (req, res) => {
     res.json({ success: true, message, data: note });
   } catch (e) { fail(res, e); }
 };
-router.post('/sj/:id/eta', withPhotos(sj.changeEta, 'ETA baru tersimpan, admin sudah bisa melihat'));
+router.post('/sj/:id/late', withPhotos(sj.explainDelay, 'Alasan telat tersimpan, kamu bisa lanjut'));
+router.post('/sj/:id/returned', withPhotos(sj.returnSJ, 'Barang sudah kembali, surat jalan ditutup'));
 router.post('/sj/:id/fm', withPhotos(sj.requestFM, 'Pengajuan force majeure terkirim ke admin'));
 
 router.get('/kpi', async (req, res) => {

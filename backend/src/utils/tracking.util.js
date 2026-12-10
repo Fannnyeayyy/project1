@@ -30,7 +30,7 @@ const LAST_STEP = STEPS.length;
 const stepLabel = (no) => STEPS.find((s) => s.no === Number(no))?.label || `Step ${no}`;
 
 // Jenis truk & kapasitas default (karton). Perkiraan: 1 karton ±0,02 m³, ±85% ruang bak terpakai;
-// kosmetik ringan, jadi yang membatasi biasanya volume, bukan berat. Bisa diubah per truk di Master Armada.
+// kosmetik ringan, jadi yang membatasi biasanya volume, bukan berat. Bisa diubah per truk di Master Trucks.
 const VEHICLE_TYPES = {
   'Wingbox':   { capacity: 1900, use: 'Sell In' },   // ±45 m³ · 16 ton
   'Fuso':      { capacity: 850,  use: 'Sell In' },   // ±20 m³ · 7 ton
@@ -38,9 +38,17 @@ const VEHICLE_TYPES = {
   'CDE':       { capacity: 250,  use: 'Sell Out' },  // ±6 m³ · 2 ton
   'Blind Van': { capacity: 125,  use: 'Sell Out' },  // ±3 m³ · 0,8 ton
 };
-// Cadangan kalau Master Armada masih kosong (dipakai untuk menggabung pesanan Sell In)
+// Cadangan kalau Master Trucks masih kosong (dipakai untuk menggabung pesanan Sell In)
 const TRUCK_CAPACITY = Math.max(...Object.values(VEHICLE_TYPES).map((t) => t.capacity));
-const ACTIVE_SJ_STATUS = ['On Process', 'Delayed'];
+// Aturan waktu surat jalan (hari kalender, Minggu ikut dihitung):
+//   pesanan hanya untuk HARI INI · ETA = berangkat + ETA_DAYS · lewat ETA & belum check in → Delayed (driver wajib alasan)
+//   hari ke-CANCEL_AFTER_DAYS dari berangkat & belum check in → batal otomatis (sudah di jalan → Returning, barang dibawa balik)
+const ETA_DAYS = 3;
+const CANCEL_AFTER_DAYS = 10;
+// SJ yang masih menahan driver & truk. Returning = batal otomatis, truk sedang membawa barang balik
+const ACTIVE_SJ_STATUS = ['On Process', 'Delayed', 'Returning'];
+// SJ yang masih bisa jalan ke tujuan (bukan sedang balik)
+const RUNNING_SJ_STATUS = ['On Process', 'Delayed'];
 
 const LOCATION_TYPES = ['factory', 'warehouse', 'customer'];
 const DIRECTIONS = {
@@ -73,6 +81,7 @@ const ensureTrackingColumns = async (sequelize) => {
     },
     delivery_notes: {
       vehicleId: { type: DataTypes.INTEGER, allowNull: true },
+      autoCancelled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     },
     stock_movements: {
       deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },
@@ -95,4 +104,7 @@ const ensureTrackingColumns = async (sequelize) => {
   }
 };
 
-module.exports = { STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, TRUCK_CAPACITY, VEHICLE_TYPES, ensureTrackingColumns };
+module.exports = {
+  STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, RUNNING_SJ_STATUS,
+  TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS, ensureTrackingColumns,
+};

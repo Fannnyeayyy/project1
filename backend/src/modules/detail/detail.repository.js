@@ -128,8 +128,9 @@ const cleanTracking = (data) => {
 
 // Tambah stok sekali saja: qty diterima baik (kalau lewat tracking) atau qty order. Hanya inbound.
 const applyStock = async (record, user = null) => {
-  if (record.stockApplied || record.direction === 'outbound') return;
+  if (record.stockApplied || record.direction === 'outbound' || record.status === 'Cancelled') return;
   const qty = record.qtyReceived ?? record.qtyOrder;
+  if (!(qty > 0)) return;
   await autoCreateSD(record.toJSON(), qty);
   await record.update({ stockApplied: true });
   await recordMovement(
@@ -151,8 +152,16 @@ const checkQty = async (qty) => {
   if (parseInt(qty) > max) throw new Error(`Maksimal ${max} karton per pesanan (truk terbesar yang terdaftar). Pecah jadi beberapa pesanan`);
 };
 
+// Pesanan hanya untuk HARI INI: tanggal keluar pabrik = hari ini, ETA = hari ini + ETA_DAYS (tidak bisa diketik)
+const autoDates = () => {
+  const { ETA_DAYS } = require('../../utils/tracking.util');
+  const eta = new Date(); eta.setDate(eta.getDate() + ETA_DAYS);
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { tanggalKeluarPabrik: todayIso(), eta: iso(eta) };
+};
+
 const createLeadtime = async (input, user) => {
-  const data = cleanTracking(input);
+  const data = { ...cleanTracking(input), ...autoDates() };
   await checkQty(data.qtyOrder);
   data.status = 'On Process';
   const record = await LeadtimeDelivery.create(data);
@@ -188,6 +197,9 @@ const updateLeadtime = async (id, input, user) => {
     await r.update({ notes: data.notes ?? r.notes });
     return r;
   }
+  delete data.tanggalKeluarPabrik; delete data.eta; // tanggal pesanan & ETA dikunci sejak dibuat
+  // Pesanan batal diaktifkan lagi = pesanan baru hari ini → tanggal & ETA dihitung ulang
+  if (data.status === 'On Process' && r.status === 'Cancelled') Object.assign(data, autoDates());
   if (data.status !== undefined && !ADMIN_STATUS.includes(data.status)) {
     throw new Error('Status Delivered / Delayed diisi otomatis dari surat jalan (driver). Admin hanya bisa On Process atau Cancelled');
   }

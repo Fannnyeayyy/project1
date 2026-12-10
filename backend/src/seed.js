@@ -25,7 +25,7 @@ const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-tabl
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Location } = require('./models/tracking.model');
 const { DeliveryNote, DeliveryStop, DeliveryLog } = require('./models/deliveryNote.model');
-const { TRUCK_CAPACITY, VEHICLE_TYPES } = require('./utils/tracking.util');
+const { TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS } = require('./utils/tracking.util');
 const { Vehicle } = require('./models/vehicle.model');
 const StockMovement = require('./models/stockMovement.model');
 
@@ -136,6 +136,8 @@ const USERS = [
   ['driver3', 'driver123', 'driver'],
   ['driver4', 'driver123', 'driver'],
   ['driver5', 'driver123', 'driver'],
+  ['driver6', 'driver123', 'driver'],
+  ['driver7', 'driver123', 'driver'],
 ];
 
 // ============================================================
@@ -152,13 +154,13 @@ const COVERAGE_GT = {
   ],
   stores: {
     'Toko Budi':                    [1, 1, 1, 1, 1],
-    'Kios Ceria Maumere':           [1, 1, 1, 1, 1],
-    'Kios Cintya Cancar':           [1, 1, 0, 1, 0],
-    'Kios Claudya Aimere':          [1, 0, 1, 0, 1],
-    'Kios Cristan Karot':           [1, 1, 0, 1, 1],
-    'Kios Cristin / Rowang Ruteng': [1, 1, 1, 1, 1],
-    'Kios D Kanatang Waingapu':     [1, 0, 1, 0, 0],
-    'Kios Damai Lembor':            [1, 1, 0, 1, 1],
+    'Kios Ceria Klaten':            [1, 1, 1, 1, 1],
+    'Kios Cintya Delanggu':         [1, 1, 0, 1, 0],
+    'Kios Claudya Pedan':           [1, 0, 1, 0, 1],
+    'Kios Cristan Karanganom':      [1, 1, 0, 1, 1],
+    'Kios Cristin Juwiring':        [1, 1, 1, 1, 1],
+    'Kios Dwi Trucuk':              [1, 0, 1, 0, 0],
+    'Kios Damai Polanharjo':        [1, 1, 0, 1, 1],
     'Kios Dealova':                 [1, 1, 1, 1, 1],
     'Toko Anwar':                   [1, 1, 1, 1, 1],
   },
@@ -178,11 +180,11 @@ const COVERAGE_MT = {
     'NDEO Roll On Cool Kick Cool Blue 50ml',
   ],
   stores: {
-    'Mirota Godean':    [1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
-    'Mirota Malioboro': [1, 1, 1, 0, 1, 1, 0, 1, 1, 0],
+    'Mirota Klaten':    [1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+    'Mirota Delanggu':  [1, 1, 1, 0, 1, 1, 0, 1, 1, 0],
     'Luwes 1':          [1, 1, 0, 1, 0, 1, 1, 0, 1, 0],
     'Luwes 2':          [1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
-    'Mirota Kasihan':   [1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+    'Mirota Cawas':     [1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
   },
 };
 
@@ -390,45 +392,64 @@ async function main() {
   }, 0);
 
   // ---------- 2. Lokasi & driver (dipakai pengiriman ber-driver 2 minggu terakhir) ----------
-  // Alamat fiktif (contoh) di sekitar Klaten / Yogyakarta / Surakarta
+  // Alamat fiktif (contoh) — semua tujuan di sekitar gudang Ceper, Klaten (radius ±15 km)
+  // Koordinat perkiraan per kecamatan, dipakai untuk titik GPS driver saat Check In.
+  const KEC = {
+    Ceper: [-7.676, 110.676], Pedan: [-7.700, 110.700], Karangdowo: [-7.708, 110.739], Juwiring: [-7.640, 110.735],
+    Delanggu: [-7.617, 110.700], Polanharjo: [-7.590, 110.680], Trucuk: [-7.722, 110.663], Cawas: [-7.773, 110.717],
+    'Klaten Tengah': [-7.706, 110.606], 'Klaten Utara': [-7.690, 110.610], Karanganom: [-7.640, 110.640],
+    Kalikotes: [-7.730, 110.620], Jogonalan: [-7.715, 110.555],
+  };
   const LOCATIONS = [
     { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101' },
     { name: 'Gudang PT Tiga Mutiara Prima', type: 'warehouse', address: 'Jl. Solo–Yogya Km 3 No. 45, Ngawonggo, Ceper', city: 'Klaten', pic: 'Kepala Gudang', phone: '0272-555-0145' },
   ];
   // Customer per channel — Key Account kirim ke DC (pusat distribusi), MT & GT langsung ke toko.
-  // Nama toko MT & GT diambil dari data coverage (Data_Channel.xlsx), alamatnya contoh.
+  // [nama, jalan, kecamatan, PIC] — kota semuanya Klaten.
   const CUSTOMERS = {
     indomaret: [
-      ['DC Indomaret Klaten', 'Jl. Pemuda Selatan No. 88', 'Klaten', 'Receiving DC'],
-      ['DC Indomaret Yogyakarta', 'Jl. Ring Road Barat No. 14, Gamping', 'Sleman', 'Receiving DC'],
+      ['DC Indomaret Klaten', 'Jl. Pemuda Selatan No. 88', 'Klaten Tengah', 'Receiving DC'],
+      ['DC Indomaret Jogonalan', 'Jl. Raya Solo–Yogya Km 8', 'Jogonalan', 'Receiving DC'],
     ],
     alfamart: [
-      ['DC Alfamart Yogyakarta', 'Jl. Ring Road Utara No. 21, Depok', 'Sleman', 'Receiving DC'],
-      ['DC Alfamart Solo', 'Jl. Adi Sucipto No. 40, Colomadu', 'Karanganyar', 'Receiving DC'],
+      ['DC Alfamart Klaten', 'Jl. Ki Hajar Dewantara No. 21', 'Klaten Utara', 'Receiving DC'],
+      ['DC Alfamart Delanggu', 'Jl. Raya Delanggu–Solo No. 40', 'Delanggu', 'Receiving DC'],
     ],
     mt: [
-      ['Swalayan Mitra Sejahtera', 'Jl. Kaliurang Km 5 No. 9', 'Sleman', 'Bu Rina'],
+      ['Swalayan Mitra Sejahtera', 'Jl. Raya Pedan No. 9', 'Pedan', 'Bu Rina'],
+      ['Mirota Klaten', 'Jl. Pemuda No. 150', 'Klaten Tengah', 'Kepala Toko'],
+      ['Mirota Delanggu', 'Jl. Raya Delanggu No. 12', 'Delanggu', 'Kepala Toko'],
+      ['Mirota Cawas', 'Jl. Raya Cawas No. 5', 'Cawas', 'Kepala Toko'],
+      ['Luwes 1', 'Jl. Veteran No. 120', 'Klaten Utara', 'Kepala Toko'],
+      ['Luwes 2', 'Jl. Raya Juwiring No. 55', 'Juwiring', 'Kepala Toko'],
     ],
     gt: [
-      ['Toko Berkah Jaya', 'Jl. Veteran No. 17, Pasar Gede', 'Surakarta', 'Pak Slamet'],
+      ['Toko Berkah Jaya', 'Jl. Pasar Ceper No. 17', 'Ceper', 'Pak Slamet'],
+      ['Toko Budi', 'Jl. Ngawonggo No. 8', 'Ceper', 'Pemilik Toko'],
+      ['Kios Ceria Klaten', 'Jl. Pasar Srago No. 14', 'Klaten Tengah', 'Pemilik Toko'],
+      ['Kios Cintya Delanggu', 'Jl. Pasar Delanggu No. 22', 'Delanggu', 'Pemilik Toko'],
+      ['Kios Claudya Pedan', 'Jl. Pasar Pedan No. 31', 'Pedan', 'Pemilik Toko'],
+      ['Kios Cristan Karanganom', 'Jl. Raya Karanganom No. 6', 'Karanganom', 'Pemilik Toko'],
+      ['Kios Cristin Juwiring', 'Jl. Pasar Juwiring No. 19', 'Juwiring', 'Pemilik Toko'],
+      ['Kios Dwi Trucuk', 'Jl. Raya Trucuk No. 44', 'Trucuk', 'Pemilik Toko'],
+      ['Kios Damai Polanharjo', 'Jl. Umbul Cokro No. 3', 'Polanharjo', 'Pemilik Toko'],
+      ['Kios Dealova', 'Jl. Pasar Karangdowo No. 27', 'Karangdowo', 'Pemilik Toko'],
+      ['Toko Anwar', 'Jl. Raya Kalikotes No. 11', 'Kalikotes', 'Pemilik Toko'],
     ],
   };
-  const MT_ADDR = { 'Mirota Godean': ['Jl. Godean Km 4', 'Sleman'], 'Mirota Malioboro': ['Jl. Malioboro No. 12', 'Yogyakarta'], 'Mirota Kasihan': ['Jl. Bantul Km 5, Kasihan', 'Bantul'], 'Luwes 1': ['Jl. Slamet Riyadi No. 120', 'Surakarta'], 'Luwes 2': ['Jl. Ahmad Yani No. 55, Kartasura', 'Sukoharjo'] };
-  const GT_CITY = (name) => {
-    const known = ['Maumere', 'Cancar', 'Aimere', 'Karot', 'Ruteng', 'Waingapu', 'Lembor'];
-    return known.find((c) => name.includes(c)) || pick(['Klaten', 'Boyolali', 'Wonosari', 'Wates', 'Sukoharjo']);
-  };
-  for (const name of Object.keys(COVERAGE_MT.stores)) {
-    const [address, city] = MT_ADDR[name] || [`Jl. Raya No. ${between(1, 200)}`, 'Yogyakarta'];
-    CUSTOMERS.mt.push([name, address, city, 'Kepala Toko']);
+  // Semua toko di data coverage wajib punya alamat di atas
+  for (const [acc, cov] of [['mt', COVERAGE_MT], ['gt', COVERAGE_GT]]) {
+    for (const name of Object.keys(cov.stores)) {
+      if (!CUSTOMERS[acc].some(([n]) => n === name)) throw new Error(`Alamat toko ${name} belum ada di CUSTOMERS.${acc}`);
+    }
   }
-  for (const name of Object.keys(COVERAGE_GT.stores)) {
-    CUSTOMERS.gt.push([name, `Jl. Pasar No. ${between(1, 90)}`, GT_CITY(name), 'Pemilik Toko']);
-  }
+  const COORD = { 'Gudang PT Tiga Mutiara Prima': [-7.6531, 110.6735] }; // nama lokasi → [lat, lng]
+  const gpsNear = (name) => { const [la, lo] = COORD[name] || KEC.Ceper; return { latitude: +(la + (rand() - 0.5) * 0.004).toFixed(6), longitude: +(lo + (rand() - 0.5) * 0.004).toFixed(6) }; };
   let phoneNo = 100;
   for (const [account, list] of Object.entries(CUSTOMERS)) {
-    for (const [name, address, city, pic] of list) {
-      LOCATIONS.push({ name, type: 'customer', account, address, city, pic, phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
+    for (const [name, street, kec, pic] of list) {
+      COORD[name] = KEC[kec];
+      LOCATIONS.push({ name, type: 'customer', account, address: `${street}, ${kec}`, city: 'Klaten', pic, phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
     }
   }
   const locs = await Location.bulkCreate(LOCATIONS);
@@ -513,18 +534,23 @@ async function main() {
   };
 
   // ── Sell In: 1 truk = 1 SJ. entries: [{ s, qty }]
-  const makeSellInTruck = (orderDate, entries, forced = false) => {
-    const keluar = forced ? addDays(orderDate, -2) : addDays(orderDate, between(5, 12));
-    const eta = forced ? new Date(orderDate) : addDays(keluar, between(1, 3));
+  // Pesanan hanya untuk hari itu → truk berangkat di hari pesan, ETA = berangkat + ETA_DAYS (3).
+  // Hasil: tepat waktu · telat (tiba sebelum hari ke-10, driver isi alasan) · overdue (hari ke-10 belum tiba →
+  // batal otomatis, truk balik ke pabrik) · cancel (dibatalkan admin sebelum berangkat).
+  const makeSellInTruck = (orderDate, entries, forced = false, force = null) => {
+    const keluar = forced ? addDays(orderDate, -ETA_DAYS) : new Date(orderDate); // kiriman besar: tiba tepat di hari yang dibutuhkan
+    const eta = addDays(keluar, ETA_DAYS);
     const onTime = entries.reduce((a, e) => a + ACCOUNTS[e.acc].onTime, 0) / entries.length;
-    let outcome = 'ontime';
-    if (!forced && rand() >= onTime) outcome = rand() < 0.75 ? 'late' : 'cancel';
-    const lateDays = outcome === 'late' ? between(1, 5) : 0;
-    const arrive = outcome === 'cancel' ? null : addDays(eta, lateDays);
+    let outcome = force || 'ontime';
+    if (!force && !forced && rand() >= onTime) { const r = rand(); outcome = r < 0.82 ? 'late' : r < 0.9 ? 'overdue' : 'cancel'; }
+    const lateDays = outcome === 'late' ? between(1, CANCEL_AFTER_DAYS - ETA_DAYS - 1) : 0; // tiba paling lambat hari ke-9
+    const arrive = outcome === 'cancel' || outcome === 'overdue' ? null
+      : outcome === 'late' ? addDays(eta, lateDays) : forced ? eta : addDays(keluar, between(1, ETA_DAYS));
     const note = {
       id: ++sjId, sjNo: sjNoFor(keluar), direction: 'inbound', originId: factory.id, departDate: iso(keluar),
-      trackingStep: 1, status: 'On Process', stockApplied: false, fmStatus: 'none',
-      _order: new Date(orderDate), _keluar: keluar, _eta: eta, _arrive: arrive, _outcome: outcome, _late: lateDays, _items: [],
+      trackingStep: 1, status: 'On Process', stockApplied: false, fmStatus: 'none', autoCancelled: false,
+      _order: keluar, _keluar: keluar, _eta: eta, _arrive: arrive, _outcome: outcome, _late: lateDays, _items: [],
+      _cutoff: addDays(keluar, CANCEL_AFTER_DAYS),
     };
     note._stops = [{ id: ++stopSeqId, deliveryNoteId: note.id, seq: 1, destinationId: warehouse.id, eta: iso(eta), etaOriginal: iso(eta), status: 'pending', _dest: warehouse }];
     for (const e of entries) {
@@ -536,7 +562,8 @@ async function main() {
       };
       ltRows.push(row);
       note._items.push(row);
-      e.s.pending.push({ row, note, arriveKey: arrive ? iso(arrive) : null, etaKey: iso(eta) });
+      // overdue: dianggap masih di jalan sampai batal otomatis di hari ke-10
+      e.s.pending.push({ row, note, arriveKey: arrive ? iso(arrive) : null, etaKey: iso(outcome === 'overdue' ? note._cutoff : eta) });
     }
     notes.push(note);
     return note;
@@ -565,7 +592,8 @@ async function main() {
       trackingStep: 1, status: 'On Process', stockApplied: false, fmStatus: 'none', _day: new Date(day), _items: [], _stops: [],
     };
     defs.forEach((d, i) => {
-      const stop = { id: ++stopSeqId, deliveryNoteId: note.id, seq: i + 1, destinationId: d.cust.id, account: d.acc, eta: iso(day), etaOriginal: iso(day), status: 'pending', _dest: d.cust };
+      const eta = iso(addDays(day, ETA_DAYS)); // ETA otomatis H+3, tiba di hari yang sama = tepat waktu
+      const stop = { id: ++stopSeqId, deliveryNoteId: note.id, seq: i + 1, destinationId: d.cust.id, account: d.acc, eta, etaOriginal: eta, status: 'pending', _dest: d.cust };
       note._stops.push(stop);
       for (const p of d.products) soTemplates.set(`${iso(day)}|${d.acc}|${p.id}`, { note, stop });
     });
@@ -644,7 +672,7 @@ async function main() {
           const otw = atHour(day, 8);
           const row = {
             id: ++ltId, brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: acc, direction: 'outbound',
-            qtyOrder: got, qtyLoaded: got, tanggalKeluarPabrik: key, eta: key, status: 'On Process', notes: null,
+            qtyOrder: got, qtyLoaded: got, tanggalKeluarPabrik: key, eta: tk.stop.eta, status: 'On Process', notes: null,
             stockApplied: true, stockBatches: JSON.stringify(used), deliveryNoteId: tk.note.id, stopId: tk.stop.id,
             originId: warehouse.id, destinationId: tk.stop.destinationId, shipmentNo: tk.note.sjNo, _plan: pl,
           };
@@ -693,7 +721,7 @@ async function main() {
         s._reserved = (s._reserved || 0) + qty;
         const row = {
           id: ++ltId, brandId: p.brandId, subBrandId: p.subBrandId, productId: p.id, account: d.acc, direction: 'outbound',
-          qtyOrder: qty, tanggalKeluarPabrik: iso(today), eta: iso(today), status: 'On Process', notes: null, stockApplied: false,
+          qtyOrder: qty, tanggalKeluarPabrik: iso(today), eta: note._stops[idx].eta, status: 'On Process', notes: null, stockApplied: false,
           deliveryNoteId: note.id, stopId: note._stops[idx].id, originId: warehouse.id, destinationId: note._stops[idx].destinationId,
           shipmentNo: note.sjNo, _plan: plan[`${d.acc}|${p.id}|${monthKey(today)}`],
         };
@@ -742,29 +770,24 @@ async function main() {
     return { ordered, received };
   };
 
-  // Demo: pastikan SELALU ada 1 truk Sell In yang sedang di jalan, jam berapa pun seed dijalankan
-  // (truk Sell In berangkat Senin/Kamis, jadi di hari/jam tertentu bisa kebetulan tidak ada).
-  // Ambil truk terdekat yang belum berangkat → berangkat kemarin, ETA besok. Kedatangannya masih di masa depan,
-  // jadi simulasi stok yang sudah terjadi tidak berubah.
+  // Demo (selalu ada, jam berapa pun seed dijalankan). Dibuat di luar simulasi stok — barangnya belum / tidak pernah
+  // masuk gudang, jadi saldo stok tetap cocok:
+  //   1. Delayed  : berangkat 5 hari lalu, ETA 2 hari lalu, belum tiba · alasan driver · force majeure menunggu admin
+  //   2. Returning: berangkat 10 hari lalu, hari ini batal otomatis · truk sedang membawa barang balik ke pabrik
   {
-    const yesterday = addDays(today, -1);
-    const inTransit = notes.some((n) => n.direction === 'inbound' && n._outcome !== 'cancel'
-      && atHour(n._keluar, 8) <= NOW && !n._items[0]?.stockApplied); // sama dengan aturan simulasi: belum masuk stok = masih di jalan
-    const cand = !inTransit && notes
-      .filter((n) => n.direction === 'inbound' && n._outcome !== 'cancel' && n._keluar > today && n._items.length)
-      .sort((a, b) => a._keluar - b._keluar)[0];
-    if (cand) {
-      const eta = addDays(today, 1);
-      if (cand._order >= yesterday) cand._order = addDays(yesterday, -2); // dipesan sebelum berangkat
-      cand._keluar = yesterday; cand._eta = eta; cand._arrive = eta; cand._outcome = 'ontime'; cand._late = 0;
-      cand.departDate = iso(yesterday); cand.sjNo = sjNoFor(yesterday);
-      Object.assign(cand._stops[0], { eta: iso(eta), etaOriginal: iso(eta) });
-      for (const it of cand._items) Object.assign(it, { tanggalKeluarPabrik: iso(yesterday), eta: iso(eta), shipmentNo: cand.sjNo });
-    }
+    const topStates = [...state.values()].sort((a, b) => dailyNeed(b.p.id, today) - dailyNeed(a.p.id, today));
+    const demo = (daysAgo, force, extra, offset) => {
+      const keluar = addDays(today, -daysAgo);
+      const entries = topStates.slice(offset, offset + 3)
+        .map((st) => ({ s: st, qty: Math.max(20, Math.round(dailyNeed(st.p.id, today) * between(8, 12))), acc: accountFor(st.p, keluar) }));
+      return Object.assign(makeSellInTruck(keluar, entries, false, force), extra);
+    };
+    demo(5, 'late', { _arrive: null, _late: 0, _reason: 'Banjir di jalur Pantura, truk tertahan sejak kemarin', _fm: 'requested' }, 0);
+    demo(CANCEL_AFTER_DAYS, 'overdue', { _returnIn: 2, _reason: 'Truk mogok di Tuban, menunggu suku cadang dari Surabaya' }, 3);
   }
 
   // urut berdasarkan waktu driver mulai bertugas, supaya jadwal driver tidak bentrok
-  const startOf = (n) => (n.direction === 'inbound' ? atHour(n._keluar, 5, 30) : atHour(n._day, 6, 30));
+  const startOf = (n) => (n.direction === 'inbound' ? atHour(n._keluar, 8) : atHour(n._day, 6, 30));
   for (const note of [...notes].sort((a, b) => startOf(a) - startOf(b))) {
     if (!note._items.length) { note._drop = true; continue; }
     const by = (u) => ({ userId: u.id, username: u.username });
@@ -772,57 +795,64 @@ async function main() {
     const adm = by(adminUser);
 
     if (note.direction === 'inbound') {
-      const created = atHour(note._order, 9);
-      const t = { accept: atHour(note._keluar, 5, 30), load: atHour(note._keluar, 7), verify: atHour(note._keluar, 7, 30), otw: atHour(note._keluar, 8) };
-      const arrived = note._items[0].stockApplied; // datang sebelum / hari ini
+      const k = note._keluar;
+      const t = { created: atHour(k, 7, 30), assign: atHour(k, 7, 45), accept: atHour(k, 8), load: atHour(k, 9), verify: atHour(k, 9, 30), otw: atHour(k, 10) };
+      const arrived = note._items[0].stockApplied; // datang sebelum / hari ini (dari simulasi stok)
       const tArrive = note._arrive ? atHour(note._arrive, 9) : null;
       const tDone = note._arrive ? atHour(note._arrive, 10, 30) : null;
+      const tLate = atHour(addDays(note._eta, 1), 0, 5);          // sistem: ETA terlewat
+      const tCancel = atHour(note._cutoff, 0, 10);                 // sistem: batal otomatis hari ke-10
+      const tReturn = atHour(addDays(note._cutoff, note._returnIn ?? between(1, 2)), 15); // truk sampai lagi di pabrik
       const totalQty = note._items.reduce((a, x) => a + x.qtyOrder, 0);
-      addLog(note, created, { event: 'step', step: 1, label: 'SJ Created', qty: totalQty, note: `Auto-created from Sell In order · ${note._items.length} SKU`, ...sys });
+      addLog(note, clampNow(t.created, 30), { event: 'step', step: 1, label: 'SJ Created', qty: totalQty, note: `Auto-created from Sell In order · ${note._items.length} SKU`, ...sys });
 
-      if (note._outcome === 'cancel' && note._eta <= today) { // dibatalkan pabrik sebelum berangkat
-        note.status = 'Cancelled'; note.notes = pick(CANCEL_NOTES);
-        addLog(note, clampNow(atHour(addDays(note._keluar, -1), 14)), { event: 'cancel', step: 1, label: 'Cancelled', note: note.notes, ...adm });
-        for (const it of note._items) it.status = 'Cancelled';
-        continue;
-      }
-      if (t.accept > NOW) { // belum berangkat
-        if (note._keluar - NOW < 2.5 * 86400000) { // driver sudah dipilih untuk keberangkatan 1–2 hari lagi
-          const d = drivers[note.id % drivers.length];
-          note.driverId = d.id; note.vehiclePlate = plateOf[d.id];
-          addLog(note, clampNow(atHour(addDays(note._keluar, -1), 13)), { event: 'admin', step: 1, label: 'Driver Assigned', note: `${d.username} · ${note.vehiclePlate}`, ...adm });
+      if (note._outcome === 'cancel') { // dibatalkan admin pagi itu sebelum berangkat
+        const at = atHour(k, 7, 40);
+        if (at <= NOW) {
+          note.status = 'Cancelled'; note.notes = pick(CANCEL_NOTES); note.completedAt = at;
+          addLog(note, at, { event: 'cancel', step: 1, label: 'Cancelled', note: note.notes, ...adm });
+          for (const it of note._items) it.status = 'Cancelled';
+          continue;
         }
-        continue;
       }
-      const until = arrived ? tDone : new Date(NOW.getTime() + 30 * 86400000);
+      if (t.accept > NOW) continue; // pesanan hari ini, belum berangkat — admin memilih driver & truk
+      const overdue = note._outcome === 'overdue';
+      const until = arrived ? tDone : overdue && tReturn <= NOW ? tReturn : new Date(NOW.getTime() + 30 * 86400000);
       const d = takeDriver(t.accept, until);
       note.driverId = d.id; note.vehiclePlate = plateOf[d.id];
-      addLog(note, atHour(addDays(note._keluar, -1), 13), { event: 'admin', step: 1, label: 'Driver Assigned', note: `${d.username} · ${note.vehiclePlate}`, ...adm });
+      addLog(note, t.assign, { event: 'admin', step: 1, label: 'Driver Assigned', note: `${d.username} · ${note.vehiclePlate}`, ...adm });
       const steps = [[2, t.accept, 'Accepted by Driver', `${note._items.length} SKU diperiksa & diterima`, totalQty],
         [3, t.load, 'Loaded', 'Semua SKU sesuai SJ', totalQty], [4, t.verify, 'SJ Verified', 'Diverifikasi bersama Bagian Ekspedisi pabrik', null],
         [5, t.otw, 'On The Way', null, null]];
       for (const [st, at, label, txt, qty] of steps) {
         if (at > NOW) break;
         note.trackingStep = st;
+        if (st === 3) for (const it of note._items) it.qtyLoaded = it.qtyOrder;
         addLog(note, at, { event: 'step', step: st, label, note: txt, qty, ...by(d) });
       }
       const stop = note._stops[0];
-      if (note._late && note.trackingStep >= 5) { // telat → driver memperbarui ETA
-        const tEta = atHour(note._eta, 15);
-        if (tEta <= NOW) {
-          const newEta = arrived ? note._arrive : addDays(note._eta, Math.max(note._late, 1));
-          stop.eta = iso(newEta);
-          addLog(note, tEta, { event: 'eta', step: 5, label: 'ETA Updated', note: `${stop.etaOriginal} → ${stop.eta} · ${pick(ETA_REASONS)}`, ...by(d) });
-          if (rand() < 0.25) { // sebagian keterlambatan disetujui sebagai force majeure (tidak dihitung KPI)
-            note.fmStatus = 'approved'; note.fmReason = pick(FM_REASONS);
-            addLog(note, new Date(tEta.getTime() + 0.5 * H), { event: 'fm', step: 5, label: 'Force Majeure Requested', note: note.fmReason, ...by(d) });
-            addLog(note, new Date(tEta.getTime() + 2 * H), { event: 'fm', step: 5, label: 'Force Majeure Approved', note: 'Tidak dihitung pelanggaran KPI', ...adm });
-          }
+      const late = note._outcome === 'late' || overdue;
+      const reason = note._reason || pick(ETA_REASONS);
+      // Lewat ETA → sistem menandai Delayed, driver wajib menulis alasan sebelum lanjut
+      if (late && note.trackingStep >= 5 && tLate <= NOW) {
+        addLog(note, tLate, { event: 'late', step: 5, stopId: stop.id, label: 'Past ETA',
+          note: `${warehouse.name}: ETA ${stop.eta} terlewat · driver wajib isi alasan · batal otomatis ${iso(note._cutoff)}`, ...sys });
+        const tReason = clampNow(atHour(addDays(note._eta, 1), 8), 20);
+        addLog(note, tReason, { event: 'lateReason', step: 5, stopId: stop.id, label: 'Delay Explained', note: `${warehouse.name} (ETA ${stop.eta}): ${reason}`,
+          latitude: -7.2 + rand() * 0.3, longitude: 111.5 + rand() * 0.5, accuracy: between(10, 30), ...by(d) });
+        // force majeure: demo menunggu admin; sebagian riwayat disetujui (tidak dihitung KPI)
+        if (note._fm === 'requested') {
+          note.fmStatus = 'requested'; note.fmReason = reason;
+          addLog(note, new Date(tReason.getTime() + 0.5 * H), { event: 'fm', step: 5, label: 'Force Majeure Requested', note: reason, ...by(d) });
+        } else if (!note._fm && rand() < 0.25) {
+          note.fmStatus = 'approved'; note.fmReason = pick(FM_REASONS);
+          addLog(note, new Date(tReason.getTime() + 0.5 * H), { event: 'fm', step: 5, label: 'Force Majeure Requested', note: note.fmReason, ...by(d) });
+          addLog(note, new Date(tReason.getTime() + 2 * H), { event: 'fm', step: 5, label: 'Force Majeure Approved', note: 'Tidak dihitung pelanggaran KPI', ...adm });
         }
       }
       if (arrived) {
         stop.status = 'done'; stop.arrivedAt = tArrive; stop.doneAt = tDone; stop.receivedBy = 'Pak Joko (Kepala Gudang)';
-        addLog(note, clampNow(tArrive, 20), { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${warehouse.name}`, latitude: -7.6531, longitude: 110.6735, accuracy: between(8, 25), ...by(d) });
+        addLog(note, clampNow(tArrive, 20), { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${warehouse.name}`, ...gpsNear(warehouse.name), accuracy: between(8, 25), ...by(d) });
         const sh = note._items.reduce((a, x) => a + x.qtyShort, 0);
         const dm = note._items.reduce((a, x) => a + x.qtyDamaged, 0);
         const { ordered, received } = finishNote(note, tDone);
@@ -831,11 +861,19 @@ async function main() {
         addLog(note, clampNow(new Date(tDone.getTime() + 60000), 18), { event: 'step', step: 8, label: 'Completed', qty: received,
           note: `Pemenuhan ${received}/${ordered} (${((received / ordered) * 100).toFixed(1)}%)${note.penalty ? ` · denda driver Rp${note.penalty.toLocaleString('id-ID')}` : ''}`, ...by(d) });
         for (const it of note._items) { it.status = note._late ? 'Delayed' : 'Delivered'; it.receivedBy = stop.receivedBy; }
-        if (note._late) for (const it of note._items) it.notes = `${pick(DELAY_NOTES)} · tiba terlambat ${note._late} hari`;
-      } else if (note._eta < today && note.trackingStep >= 5) { // lewat ETA, belum sampai → Delayed + laporan driver
-        note.status = 'Delayed'; note.notes = pick(DELAY_NOTES);
-        addLog(note, clampNow(atHour(note._eta, 14)), { event: 'issue', step: 5, label: 'Issue Reported', note: note.notes, ...by(d) });
-        for (const it of note._items) { it.status = 'Delayed'; it.notes = `${note.notes} · belum tiba`; }
+        if (note._late) for (const it of note._items) it.notes = `${reason} · tiba terlambat ${note._late} hari`;
+      } else if (overdue && note.trackingStep >= 5 && tCancel <= NOW) { // hari ke-10 belum tiba → batal otomatis, truk balik
+        stop.status = 'cancelled'; note.autoCancelled = true;
+        for (const it of note._items) { it.status = 'Cancelled'; it.qtyReceived = 0; it.notes = `Batal otomatis: lewat ${CANCEL_AFTER_DAYS} hari belum tiba · ${reason}`; }
+        addLog(note, tCancel, { event: 'cancel', step: 5, label: 'Auto-cancelled — Returning',
+          note: `Lewat ${CANCEL_AFTER_DAYS} hari sejak berangkat (${note.departDate}) dan belum sampai · ${warehouse.name} batal · ${totalQty} karton dibawa balik ke pabrik`, ...sys });
+        if (tReturn <= NOW) {
+          note.status = 'Cancelled'; note.completedAt = tReturn;
+          addLog(note, tReturn, { event: 'step', step: 5, label: 'Returned to factory', note: 'Barang kembali ke pabrik', ...by(d) });
+        } else note.status = 'Returning';
+      } else if (late && note.trackingStep >= 5 && tLate <= NOW) { // masih di jalan & sudah lewat ETA
+        note.status = 'Delayed'; note.notes = reason;
+        for (const it of note._items) { it.status = 'Delayed'; it.notes = `${reason} · belum tiba`; }
       }
       continue;
     }
@@ -883,7 +921,7 @@ async function main() {
       const tm = stopTimes[i];
       if (note.trackingStep < 5 || tm.arrive > NOW) return;
       stop.status = 'arrived'; stop.arrivedAt = tm.arrive; note.trackingStep = 6;
-      addLog(note, tm.arrive, { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${stop._dest.name}`, latitude: -7.7 - i * 0.05, longitude: 110.4 + i * 0.05, accuracy: between(8, 25), ...by(d) });
+      addLog(note, tm.arrive, { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${stop._dest.name}`, ...gpsNear(stop._dest.name), accuracy: between(8, 25), ...by(d) });
       if (tm.done > NOW) return;
       const its = note._items.filter((x) => x.stopId === stop.id);
       let sh = 0; let dm = 0;
@@ -911,28 +949,6 @@ async function main() {
         note: `Pemenuhan ${received}/${ordered} (${((received / ordered) * 100).toFixed(1)}%)${note.penalty ? ` · denda driver Rp${note.penalty.toLocaleString('id-ID')}` : ''}`, ...by(d) });
     }
   }
-  // Contoh kendala: 1 Sell In yang sedang di jalan dilaporkan driver
-  const otwNote = notes.find((n) => !n._drop && n.direction === 'inbound' && n.trackingStep === 5 && n.status === 'On Process');
-  if (otwNote) {
-    otwNote.status = 'Delayed';
-    otwNote.notes = 'Banjir di jalur Pantura, truk tertahan sejak pagi';
-    const dv = drivers.find((x) => x.id === otwNote.driverId);
-    addLog(otwNote, clampNow(new Date(NOW.getTime() - 2 * H), 70), { event: 'issue', step: 5, label: 'Issue Reported', note: otwNote.notes, userId: dv.id, username: dv.username, latitude: -6.9175, longitude: 109.1253, accuracy: 18 });
-  }
-  // Contoh force majeure yang MENUNGGU keputusan admin: truk di jalan kena banjir, ETA dimundurkan 2 hari
-  const fmNote = notes.find((n) => !n._drop && n !== otwNote && n.direction === 'inbound' && n.trackingStep >= 2 && n.trackingStep <= 5 && n.status === 'On Process' && n.fmStatus === 'none') || otwNote;
-  if (fmNote) {
-    const st = fmNote._stops[0];
-    const dv = drivers.find((x) => x.id === fmNote.driverId);
-    const by2 = { userId: dv.id, username: dv.username };
-    const old = st.eta;
-    st.eta = iso(addDays(new Date(`${old}T12:00:00`), 2));
-    fmNote.status = 'Delayed'; fmNote.fmStatus = 'requested'; fmNote.fmReason = 'Banjir di jalur Pantura, jalan ditutup polisi';
-    for (const it of fmNote._items) it.status = 'Delayed';
-    addLog(fmNote, clampNow(new Date(NOW.getTime() - 3 * H), 75), { event: 'eta', step: fmNote.trackingStep, stopId: st.id, label: 'ETA Updated', note: `${warehouse.name}: ${old} → ${st.eta} · Banjir, menunggu air surut`, ...by2 });
-    addLog(fmNote, clampNow(new Date(NOW.getTime() - 2.5 * H), 74), { event: 'fm', step: fmNote.trackingStep, label: 'Force Majeure Requested', note: fmNote.fmReason, ...by2, latitude: -6.9175, longitude: 109.1253, accuracy: 22 });
-  }
-
   // Samakan item dengan SJ-nya, lalu simpan
   const userIdByName = Object.fromEntries(drivers.map((x) => [x.username, x.id]));
   const keepNotes = notes.filter((n) => !n._drop);
@@ -941,7 +957,7 @@ async function main() {
   // SJ yang sudah jalan (step ≥ 2) dipertahankan. SJ step 1 yang berangkat HARI INI diberi driver yang masih kosong;
   // SJ untuk besok dst., atau kalau semua driver sudah pegang SJ, dibiarkan "Needs a driver".
   {
-    const isActive = (n) => n.status === 'On Process' || n.status === 'Delayed';
+    const isActive = (n) => n.status === 'On Process' || n.status === 'Delayed' || n.status === 'Returning';
     const holder = new Set();
     for (const n of keepNotes.filter((x) => isActive(x) && x.driverId && x.trackingStep >= 2)) holder.add(n.driverId);
     const waitingNotes = keepNotes.filter((x) => isActive(x) && x.trackingStep === 1)

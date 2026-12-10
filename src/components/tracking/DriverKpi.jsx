@@ -39,7 +39,7 @@ const EXPORT_COLUMNS = [
   { key: "late", label: "Late" },
   { key: "fmExcused", label: "Force Majeure (excused)" },
   { key: "onTimePct", label: "On Time %", render: (v) => (v == null ? "" : v) },
-  { key: "etaChanged", label: "ETA Moved" },
+  { key: "autoCancelled", label: "Auto-cancelled" },
   { key: "ordered", label: "Qty SJ" },
   { key: "received", label: "Qty Received" },
   { key: "fulfillmentPct", label: "Fulfillment %", render: (v) => (v == null ? "" : v) },
@@ -68,7 +68,7 @@ export default function DriverKpi({ onPickDriver }) {
 
   const total = useMemo(() => {
     const sum = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-    const t = Object.fromEntries(["trips", "onTime", "late", "fmExcused", "etaChanged", "ordered", "received", "short", "damaged", "lossValue", "penalty", "fmPending", "fillSum", "fillCount"].map((k) => [k, sum(k)]));
+    const t = Object.fromEntries(["trips", "onTime", "late", "fmExcused", "autoCancelled", "ordered", "received", "short", "damaged", "lossValue", "penalty", "fmPending", "fillSum", "fillCount"].map((k) => [k, sum(k)]));
     t.onTimePct = t.onTime + t.late ? (t.onTime / (t.onTime + t.late)) * 100 : null;
     t.fulfillmentPct = t.ordered ? (t.received / t.ordered) * 100 : null;
     t.fillPct = t.fillCount ? (t.fillSum / t.fillCount) * 100 : null;
@@ -103,7 +103,7 @@ export default function DriverKpi({ onPickDriver }) {
       <div className="px-6 py-2.5 flex items-start gap-2 text-xs shrink-0" style={{ background: "#f8fafc", borderBottom: "1px solid #f1f5f9", color: "#64748b" }}>
         <Info size={13} className="shrink-0 mt-0.5" />
         <span>
-          <strong>On time</strong> = every stop checked in by its <em>original</em> ETA (a moved ETA still counts as late).
+          <strong>On time</strong> = every stop checked in by its ETA (order day + 3). <strong style={{ color: "#be185d" }}>Auto-cancelled</strong> = not checked in within 10 days of departure, counts as late.
           Approved <strong style={{ color: "#6d28d9" }}>force majeure</strong> is left out of the on-time %. <strong>Short</strong> is the driver's responsibility,
           <strong> damaged</strong> becomes lose sales. <strong>Penalty</strong> = 10% of short + damaged value when it is over Rp1M per SJ.
         </span>
@@ -120,7 +120,7 @@ export default function DriverKpi({ onPickDriver }) {
               <th className={`${th} text-left`} style={{ minWidth: 150 }}>On time</th>
               <th className={th}>Late</th>
               <th className={th} style={{ color: "#6d28d9" }}>Force maj.</th>
-              <th className={th}>ETA moved</th>
+              <th className={th}>Auto-cancelled</th>
               <th className={th}>Fulfillment</th>
               <th className={th}>Truck fill</th>
               <th className={th} style={{ color: "#d97706" }}>Short / Dmg</th>
@@ -151,7 +151,7 @@ export default function DriverKpi({ onPickDriver }) {
                 </td>
                 <td className={td} style={{ color: r.late ? "#dc2626" : "#94a3b8" }}>{r.late}</td>
                 <td className={td} style={{ color: r.fmExcused ? "#6d28d9" : "#94a3b8" }}>{r.fmExcused}</td>
-                <td className={td} style={{ color: r.etaChanged ? "#b45309" : "#94a3b8" }}>{r.etaChanged}</td>
+                <td className={td} style={{ color: r.autoCancelled ? "#be185d" : "#94a3b8" }}>{r.autoCancelled}</td>
                 <td className={td} style={{ color: r.fulfillmentPct != null && r.fulfillmentPct < 100 ? "#c2410c" : "#059669", fontWeight: 700 }}>{fmtPct(r.fulfillmentPct)}</td>
                 <td className={td} style={{ color: r.fillPct == null ? "#94a3b8" : r.fillPct >= 80 ? "#059669" : r.fillPct >= 50 ? "#475569" : "#b45309" }}>
                   {r.fillPct == null ? "—" : `${Math.round(r.fillPct)}%`}
@@ -183,7 +183,7 @@ export default function DriverKpi({ onPickDriver }) {
                 <td className="px-3 py-3 text-sm font-bold" style={{ color: toneOnTime(total.onTimePct) }}>{fmtPct(total.onTimePct)}</td>
                 <td className={`${td} font-bold`}>{total.late}</td>
                 <td className={`${td} font-bold`}>{total.fmExcused}</td>
-                <td className={`${td} font-bold`}>{total.etaChanged}</td>
+                <td className={`${td} font-bold`}>{total.autoCancelled}</td>
                 <td className={`${td} font-bold`}>{fmtPct(total.fulfillmentPct)}</td>
                 <td className={`${td} font-bold`}>{total.fillPct == null ? "—" : `${Math.round(total.fillPct)}%`}</td>
                 <td className={`${td} font-bold`}>

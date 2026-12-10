@@ -22,12 +22,13 @@ const DeliveryNote = sequelize.define('delivery_note', {
   direction:    { type: DataTypes.STRING, allowNull: false },  // inbound (Sell In) | outbound (Sell Out)
   originId:     { type: DataTypes.INTEGER, allowNull: false },
   driverId:     { type: DataTypes.INTEGER, allowNull: true },  // ditentukan admin, driver tinggal menerima
-  vehicleId:    { type: DataTypes.INTEGER, allowNull: true },  // truk dari Master Armada
+  vehicleId:    { type: DataTypes.INTEGER, allowNull: true },  // truk dari Master Trucks
   vehiclePlate: { type: DataTypes.STRING, allowNull: true },   // no. polisi saat SJ dibuat (tetap tampil walau truk dihapus)
   departDate:   { type: DataTypes.DATEONLY, allowNull: false }, // tanggal keluar dari asal
   trackingStep: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 }, // 1–8, lihat utils/tracking.util.js
   status:       { type: DataTypes.STRING, allowNull: false, defaultValue: 'On Process' },
-  // On Process | Delayed | Delivered | Delivered - Short | Cancelled
+  // On Process | Delayed | Returning (batal otomatis, barang dibawa balik) | Delivered | Delivered - Short | Cancelled
+  autoCancelled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // dibatalkan sistem (lewat batas hari)
   checkerName:  { type: DataTypes.STRING, allowNull: true },   // petugas yang ikut memverifikasi SJ di tahap 4
   stockApplied: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // Sell Out: stok sudah dikurangi?
   lossValue:    { type: DataTypes.BIGINT, allowNull: true },   // nilai (Rp) barang kurang + rusak
@@ -45,7 +46,7 @@ const DeliveryStop = sequelize.define('delivery_stop', {
   account:        { type: DataTypes.STRING, allowNull: true },     // channel tujuan (Sell Out)
   eta:            { type: DataTypes.DATEONLY, allowNull: false },  // ETA terbaru
   etaOriginal:    { type: DataTypes.DATEONLY, allowNull: false },  // ETA awal (untuk KPI)
-  status:         { type: DataTypes.STRING, allowNull: false, defaultValue: 'pending' }, // pending | arrived | done
+  status:         { type: DataTypes.STRING, allowNull: false, defaultValue: 'pending' }, // pending | arrived | done | cancelled
   arrivedAt:      { type: DataTypes.DATE, allowNull: true },
   doneAt:         { type: DataTypes.DATE, allowNull: true },
   receivedBy:     { type: DataTypes.STRING, allowNull: true },     // nama penerima (serah terima)

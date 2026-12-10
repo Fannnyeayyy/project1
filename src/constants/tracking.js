@@ -34,25 +34,43 @@ export const DIRECTIONS = [
   { key: "outbound", label: "Sell Out", arrow: "↑", color: "#0891b2", bg: "#cffafe", origin: "warehouse", destination: "customer",  hint: "Warehouse → Customer" },
 ];
 export const DIRECTION = Object.fromEntries(DIRECTIONS.map((d) => [d.key, d]));
-export const TRACKING_STATUS = ["On Process", "Delayed", "Delivered", "Delivered - Short", "Cancelled"];
-export const isActiveSJ = (n) => n?.status === "On Process" || n?.status === "Delayed";
+// Returning = dibatalkan otomatis (lewat 10 hari), truk sedang membawa barang balik — driver & truk masih tertahan
+export const TRACKING_STATUS = ["On Process", "Delayed", "Returning", "Delivered", "Delivered - Short", "Cancelled"];
+export const isActiveSJ = (n) => n?.status === "On Process" || n?.status === "Delayed" || n?.status === "Returning";
+export const isRunningSJ = (n) => n?.status === "On Process" || n?.status === "Delayed"; // masih menuju tujuan
+
+// Aturan waktu (sama dengan backend utils/tracking.util.js, hari kalender, Minggu dihitung):
+// pesanan hanya untuk hari ini · ETA = berangkat + 3 hari · lewat ETA → Delayed & driver wajib alasan
+// · hari ke-10 dari berangkat & belum check in → batal otomatis
+export const ETA_DAYS = 3;
+export const CANCEL_AFTER_DAYS = 10;
 
 export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // Tujuan yang sedang dituju (belum selesai)
-export const currentStop = (n) => (n?.stops || []).find((s) => s.status !== "done") || null;
-// Telat = SJ masih jalan & ETA tujuan yang belum selesai sudah lewat
-export const isLateSJ = (n) => isActiveSJ(n) && (n.stops || []).some((s) => s.status !== "done" && s.eta < todayIso());
-// ETA pernah diubah driver
+export const currentStop = (n) => (n?.stops || []).find((s) => s.status === "pending" || s.status === "arrived") || null;
+// Telat = SJ masih jalan & tujuan yang belum didatangi sudah lewat ETA
+export const isLateSJ = (n) => isRunningSJ(n) && (n.stops || []).some((s) => s.status === "pending" && s.eta < todayIso());
+// (data lama) ETA pernah diubah driver
 export const etaChanged = (s) => s && s.etaOriginal && s.eta !== s.etaOriginal;
-// SJ masih jalan & ETA tujuan yang belum selesai sudah dimundurkan → indikator merah juga
-export const isEtaPushed = (n) => isActiveSJ(n) && (n.stops || []).some((s) => s.status !== "done" && etaChanged(s));
-export const etaWarning = (n) => isLateSJ(n) || isEtaPushed(n);
+export const etaWarning = (n) => isLateSJ(n);
+// Tanggal SJ dibatalkan otomatis kalau belum check in
+export const cutoffOf = (n) => (n?.departDate ? addDaysIso(n.departDate, CANCEL_AFTER_DAYS) : null);
+// Tujuan saat ini sudah lewat ETA & belum check in
+export const lateStopOf = (n) => {
+  const s = currentStop(n);
+  return isRunningSJ(n) && s && s.status === "pending" && s.eta < todayIso() ? s : null;
+};
+// Driver wajib isi alasan telat di tujuan ini sebelum bisa lanjut
+export const needsDelayReason = (n) => {
+  const s = lateStopOf(n);
+  return !!s && n.trackingStep >= 2 && !(n.logs || []).some((l) => l.event === "lateReason" && l.stopId === s.id);
+};
 export const addDaysIso = (iso, days) => {
   const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-// Jenis truk Armada — kapasitas default (karton), sama dengan backend utils/tracking.util.js.
-// Perkiraan: 1 karton ±0,02 m³, ±85% ruang bak terpakai. Bisa diubah per truk di Master Table → Armada.
+// Jenis truk — kapasitas default (karton), sama dengan backend utils/tracking.util.js.
+// Perkiraan: 1 karton ±0,02 m³, ±85% ruang bak terpakai. Bisa diubah per truk di Master Table → Trucks.
 export const VEHICLE_TYPES = {
   "Wingbox":   { capacity: 1900, use: "Sell In",  size: "±45 m³ · 16 ton", color: "#7c3aed", bg: "#ede9fe" },
   "Fuso":      { capacity: 850,  use: "Sell In",  size: "±20 m³ · 7 ton",  color: "#2563eb", bg: "#dbeafe" },
@@ -63,7 +81,6 @@ export const VEHICLE_TYPES = {
 export const vehicleLabel = (v) => (v ? `${v.type} ${v.plate}` : "");
 // Keterisian truk: muatan ÷ kapasitas
 export const fillColor = (pct) => (pct > 100 ? "#ef4444" : pct >= 90 ? "#f59e0b" : "#3b82f6");
-export const MAX_ETA_SHIFT_DAYS = 7; // sama dengan backend: driver boleh mundurkan ETA maks. 1 minggu dari ETA awal
 
 // Force majeure: driver mengajukan, admin memutuskan. Disetujui = keterlambatan tidak dihitung di KPI driver
 export const FM_STATUS = {

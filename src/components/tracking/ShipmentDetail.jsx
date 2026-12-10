@@ -3,29 +3,33 @@
  * Isi: tahap, driver & truk, tiap tujuan (ETA, status, penerima) beserta SEMUA SKU-nya (qty SJ, dimuat, diterima,
  * kurang, rusak, % pemenuhan), kerugian & denda, batch FEFO, foto, dan riwayat.
  * Admin: pilih/ganti driver (sebelum SJ diterima), setujui / tolak force majeure, dan batalkan SJ.
- * ETA yang dimundurkan driver atau sudah lewat ditandai merah.
+ * ETA otomatis H+3. Lewat ETA → merah + alasan driver; hari ke-10 belum check in → batal otomatis
+ * (sudah di jalan → Returning sampai driver mengonfirmasi barang kembali).
  */
 import { useEffect, useState } from "react";
-import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, ShieldAlert, CalendarClock } from "lucide-react";
+import { X, MapPin, Phone, AlertTriangle, Ban, Truck, UserCheck, CheckCircle2, ShieldAlert, CalendarClock, Undo2 } from "lucide-react";
 import StatusChip from "../detail/StatusChip";
 import { StepProgress, Timeline, DirectionTag } from "./TrackingTimeline";
 import PhotoGallery from "./PhotoGallery";
 import { getTrackingDetail, cancelShipment, assignDriver, getDrivers, decideFM, getVehicles } from "../../services/trackingService";
 import {
-  LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isActiveSJ, isLateSJ, etaChanged, isEtaPushed,
-  todayIso, FM_STATUS, lastLog, VEHICLE_TYPES, fillColor,
+  LAST_STEP, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDateTime, isRunningSJ, isLateSJ,
+  todayIso, FM_STATUS, lastLog, VEHICLE_TYPES, fillColor, cutoffOf, lateStopOf, needsDelayReason,
 } from "../../constants/tracking";
 import { ACCOUNT_LABEL } from "../../constants/accounts";
 
 const th = "px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-right";
+const fmtIso = (v) => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const td = "px-3 py-2 text-sm text-right";
 
 function StopBlock({ stop, items, direction, index, total }) {
-  const late = stop.status !== "done" && stop.eta < todayIso();
-  const moved = stop.status !== "done" && etaChanged(stop);
+  const late = stop.status === "pending" && stop.eta < todayIso();
+  const cancelled = stop.status === "cancelled";
+  // tiba setelah ETA (untuk yang sudah check in / selesai)
+  const arrivedLate = stop.arrivedAt && fmtIso(stop.arrivedAt) > stop.eta;
   const t = sjTotals({ items });
   return (
-    <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${late || moved ? "#fecaca" : "#e2e8f0"}` }}>
+    <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${cancelled ? "#fbcfe8" : late ? "#fecaca" : "#e2e8f0"}` }}>
       <div className="px-4 py-3 flex flex-wrap items-start justify-between gap-2" style={{ background: "#f8fafc" }}>
         <div className="flex gap-2.5 min-w-0">
           <MapPin size={16} className="shrink-0 mt-0.5" style={{ color: stop.status === "done" ? "#10b981" : "#94a3b8" }} />
@@ -41,10 +45,9 @@ function StopBlock({ stop, items, direction, index, total }) {
           </div>
         </div>
         <div className="text-right text-xs">
-          <p style={{ color: late || moved ? "#dc2626" : "#475569" }} className="font-semibold">ETA {fmtDay(stop.eta)}{late ? " · late" : moved ? " · moved" : ""}</p>
-          {etaChanged(stop) && <p style={{ color: "#94a3b8" }}>was <s>{fmtDay(stop.etaOriginal)}</s></p>}
-          <p style={{ color: stop.status === "done" ? "#059669" : stop.status === "arrived" ? "#2563eb" : "#94a3b8" }} className="font-semibold mt-0.5">
-            {stop.status === "done" ? `Done ${fmtDateTime(stop.doneAt)}` : stop.status === "arrived" ? `Arrived ${fmtDateTime(stop.arrivedAt)}` : "Not arrived"}
+          <p style={{ color: late || arrivedLate ? "#dc2626" : "#475569" }} className="font-semibold">ETA {fmtDay(stop.eta)}{late ? " · late" : arrivedLate ? " · arrived late" : ""}</p>
+          <p style={{ color: stop.status === "done" ? "#059669" : stop.status === "arrived" ? "#2563eb" : cancelled ? "#db2777" : "#94a3b8" }} className="font-semibold mt-0.5">
+            {stop.status === "done" ? `Done ${fmtDateTime(stop.doneAt)}` : stop.status === "arrived" ? `Arrived ${fmtDateTime(stop.arrivedAt)}` : cancelled ? "Cancelled (over 10 days) — goods go back" : "Not arrived"}
           </p>
           {stop.receivedBy && <p style={{ color: "#64748b" }}>Received by <strong>{stop.receivedBy}</strong></p>}
         </div>
@@ -137,13 +140,14 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
 
   if (!id) return null;
 
-  const active = isActiveSJ(data);
   const t = sjTotals(data);
   const late = isLateSJ(data);
-  const moved = isEtaPushed(data);
+  const lateStop = lateStopOf(data);
+  const waitingReason = data ? needsDelayReason(data) : false;
+  const lastReason = lastLog(data, "lateReason");
   const fm = FM_STATUS[data?.fmStatus];
   const fmLog = lastLog(data, "fm");
-  const problem = [...(data?.logs || [])].reverse().find((l) => l.event === "issue" || l.event === "eta");
+  const problem = [...(data?.logs || [])].reverse().find((l) => l.event === "issue" || l.event === "eta" || l.event === "lateReason");
 
   const run = async (fn) => {
     setSaving(true);
@@ -186,11 +190,35 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
               <StatusChip value={data.status} />
               <span className="text-xs" style={{ color: "#64748b" }}>Step {data.trackingStep}/{LAST_STEP} · {stepLabel(data.trackingStep)}</span>
               {late && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#dc2626" }}>PAST ETA</span>}
-              {moved && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#dc2626" }}>ETA MOVED</span>}
+              {data.autoCancelled && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#fce7f3", color: "#be185d" }}>AUTO-CANCELLED</span>}
               {fm && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: fm.bg, color: fm.color }}>{fm.short}</span>}
             </div>
 
             <StepProgress step={data.trackingStep} cancelled={data.status === "Cancelled"} />
+
+            {/* Batal otomatis: truk sedang membawa barang balik */}
+            {data.status === "Returning" && (
+              <div className="flex gap-2 p-3 rounded-lg text-sm" style={{ background: "#fdf2f8", color: "#9d174d" }}>
+                <Undo2 size={16} className="shrink-0 mt-0.5" />
+                <span>
+                  <strong>Auto-cancelled — returning to the {data.direction === "inbound" ? "factory" : "warehouse"}.</strong> Not delivered within 10 days of departure.
+                  The driver and truck stay busy until the driver confirms the goods are back{data.direction === "outbound" ? "; then they go back into stock" : ""}.
+                </span>
+              </div>
+            )}
+
+            {/* Masih jalan: batas waktu & alasan telat */}
+            {isRunningSJ(data) && (
+              <div className="flex gap-2 p-3 rounded-lg text-xs" style={lateStop ? { background: "#fef2f2", color: "#b91c1c" } : { background: "#f8fafc", color: "#64748b" }}>
+                <CalendarClock size={15} className="shrink-0 mt-0.5" />
+                <span>
+                  {lateStop
+                    ? <><strong>Past ETA {fmtDay(lateStop.eta)}</strong> · {waitingReason ? "waiting for the driver's reason" : <>reason: <em>{lastReason?.note?.split(": ").slice(1).join(": ") || lastReason?.note}</em></>} · </>
+                    : <>Departed {fmtDay(data.departDate)} · ETA +3 days · </>}
+                  auto-cancelled on <strong>{fmtDay(cutoffOf(data))}</strong> if not checked in.
+                </span>
+              </div>
+            )}
 
             {data.status === "Delayed" && (problem || data.notes) && (
               <div className="flex gap-2 p-3 rounded-lg text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
@@ -270,7 +298,7 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                       </div>
                     );
                   })()}
-                  {isAdmin && active && data.trackingStep === 1 && panel !== "assign" && (
+                  {isAdmin && isRunningSJ(data) && data.trackingStep === 1 && panel !== "assign" && (
                     <button onClick={() => { setPanel("assign"); setAssign({ driverId: data.driverId || "", vehicleId: data.vehicleId || "" }); setError(""); }}
                       className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#2563eb" }}>
                       <UserCheck size={13} /> {data.driver ? "Change driver" : "Assign driver"}
@@ -292,7 +320,7 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
                       return <option key={d.id} value={d.id} disabled={busy}>{d.username}{busy ? ` — busy (${d.busy.sjNo})` : ""}</option>;
                     })}
                   </select>
-                  {/* Truk dari Armada: yang sedang jalan atau terlalu kecil untuk muatan SJ ini tidak bisa dipilih */}
+                  {/* Truk dari Master Trucks: yang sedang jalan atau terlalu kecil untuk muatan SJ ini tidak bisa dipilih */}
                   {(() => {
                     const load = (data.items || []).reduce((a, x) => a + x.qtyOrder, 0);
                     return (
@@ -353,7 +381,7 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
               <Timeline logs={data.logs} />
             </div>
 
-            {isAdmin && active && data.trackingStep < 6 && panel !== "cancel" && (
+            {isAdmin && isRunningSJ(data) && data.trackingStep < 6 && panel !== "cancel" && (
               <button onClick={() => { setPanel("cancel"); setError(""); }} className="w-full py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
                 style={{ color: "#ef4444", border: "1px solid #fecaca", background: "white" }}>
                 <Ban size={15} /> Cancel Surat Jalan
@@ -384,4 +412,4 @@ export default function ShipmentDetail({ id, refreshKey = 0, isAdmin, onClose, o
       </div>
     </div>
   );
-} 
+}

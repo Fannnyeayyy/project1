@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { X, AlertCircle, Truck } from "lucide-react";
 import SearchableDropdown from "../components/SearchableDropdown";
 import { useFormValidation, v } from "../hooks/useFormValidation";
-import { stepLabel } from "../constants/tracking";
+import { stepLabel, ETA_DAYS, CANCEL_AFTER_DAYS, addDaysIso, todayIso, fmtDay } from "../constants/tracking";
 import { getVehicles } from "../services/trackingService";
 
 // Admin hanya bisa On Process / Cancelled. Delivered & Delayed diisi otomatis dari surat jalan (driver),
@@ -14,10 +14,8 @@ const RULES = {
   subBrandId: v.positiveInt("Sub Brand"),
   productId: v.positiveInt("Product"),
   qtyOrder: v.int("Qty Order", 1), // batas atas (truk terbesar yang terdaftar) dicek di bawah & di backend
-  eta: (val, form) =>
-    v.requiredDate("ETA")(val) || v.etaAfterFactory()(val, form),
   status: v.required("Status"),
-  tanggalKeluarPabrik: v.requiredDate("Tgl Keluar Pabrik"),
+  // Tgl keluar pabrik & ETA tidak diisi admin: pesanan hanya untuk hari ini, ETA = hari ini + 3 hari (diisi backend)
 };
 
 const ic = (err) => ({
@@ -246,30 +244,29 @@ function FormLeadtime({
             <Err msg={errors.qtyOrder || qtyErr} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label style={ls}>Tgl Keluar Pabrik <span style={{color:"#ef4444"}}>*</span></label>
-              <input
-                type="date"
-                value={form.tanggalKeluarPabrik}
-                onChange={(e) => set("tanggalKeluarPabrik", e.target.value)}
-                style={ic(errors.tanggalKeluarPabrik)}
-              />
-              <Err msg={errors.tanggalKeluarPabrik} />
-            </div>
-            <div>
-              <label style={ls}>
-                ETA <span style={{ color: "#ef4444" }}>*</span>
-              </label>
-              <input
-                type="date"
-                value={form.eta}
-                onChange={(e) => set("eta", e.target.value)}
-                style={ic(errors.eta)}
-              />
-              <Err msg={errors.eta} />
-            </div>
-          </div>
+          {/* Tanggal otomatis: pesanan hanya untuk hari ini, ETA H+3 — tidak bisa diubah */}
+          {(() => {
+            const out = editData?.tanggalKeluarPabrik || todayIso();
+            const eta = editData?.eta || addDaysIso(out, ETA_DAYS);
+            const box = { ...ic(false), background: "#f1f5f9", color: "#475569" };
+            return (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label style={ls}>Tgl Keluar Pabrik</label>
+                  <div style={box}>{fmtDay(out)}{!editData && " (today)"}</div>
+                </div>
+                <div>
+                  <label style={ls}>ETA</label>
+                  <div style={box}>{fmtDay(eta)} <span className="text-xs">(+{ETA_DAYS} days)</span></div>
+                </div>
+                {!editData && (
+                  <p className="col-span-2 text-[11px] -mt-1" style={{ color: "#94a3b8" }}>
+                    Orders are for today only. Late after the ETA; cancelled automatically if not delivered by {fmtDay(addDaysIso(out, CANCEL_AFTER_DAYS))}.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Surat Jalan: status On Process → otomatis masuk SJ Sell In (driver dipilih di Order Tracking) */}
           {arrived && !lockedSJ ? (
