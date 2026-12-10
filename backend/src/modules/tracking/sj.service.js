@@ -21,7 +21,7 @@
  * Item SKU = baris leadtime_deliveries (deliveryNoteId + stopId). Status & tahap item selalu disamakan dengan SJ-nya,
  * jadi tab Leadtime, Dashboard, Service Level, dan Kartu Stok tetap membaca per SKU.
  */
-const { Op } = require('sequelize');
+const { Op, literal } = require('sequelize');
 const User = require('../../models/user.model');
 const { LeadtimeDelivery, ServiceLevelPerformance } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
@@ -87,9 +87,11 @@ const list = async ({ direction, status, driverId, from } = {}) => {
   if (status) where.status = status;
   if (driverId) where.driverId = parseInt(driverId);
   if (from) where.departDate = { [Op.gte]: from };
+  // SJ yang masih berjalan (On Process / Delayed / Returning) di atas, lalu yang sudah selesai — masing-masing terbaru dulu
   return DeliveryNote.findAll({
     where, include: listInclude(),
-    order: [['departDate', 'DESC'], ['id', 'DESC'], [{ model: DeliveryStop, as: 'stops' }, 'seq', 'ASC']],
+    order: [[literal(`CASE WHEN \`delivery_note\`.\`status\` IN (${ACTIVE_SJ_STATUS.map((x) => `'${x}'`).join(',')}) THEN 0 ELSE 1 END`), 'ASC'],
+      ['departDate', 'DESC'], ['id', 'DESC'], [{ model: DeliveryStop, as: 'stops' }, 'seq', 'ASC']],
   });
 };
 

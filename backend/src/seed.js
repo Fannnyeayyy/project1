@@ -25,6 +25,7 @@ const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-tabl
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Location } = require('./models/tracking.model');
 const { DeliveryNote, DeliveryStop, DeliveryLog, TruckPosition } = require('./models/deliveryNote.model');
+const { preparePhotos } = require('./seed-photos');
 const { TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS, POSITION_EVERY_MIN } = require('./utils/tracking.util');
 const { Vehicle } = require('./models/vehicle.model');
 const StockMovement = require('./models/stockMovement.model');
@@ -138,6 +139,8 @@ const USERS = [
   ['driver5', 'driver123', 'driver'],
   ['driver6', 'driver123', 'driver'],
   ['driver7', 'driver123', 'driver'],
+  ['driver8', 'driver123', 'driver'],
+  ['driver9', 'driver123', 'driver'],
 ];
 
 // ============================================================
@@ -495,7 +498,7 @@ async function main() {
   const sjSeq = {};
   const sjNoFor = (d) => { const k = iso(d).replace(/-/g, ''); sjSeq[k] = (sjSeq[k] || 0) + 1; return `SJ-${k}-${String(sjSeq[k]).padStart(3, '0')}`; };
   const FM_REASONS = ['Banjir di jalur Pantura', 'Jalan longsor di jalur Malang–Kediri', 'Penutupan jalan karena bencana', 'Kecelakaan beruntun, jalan ditutup polisi'];
-  const ETA_REASONS = ['Macet parah di tol', 'Truk mogok, menunggu montir', 'Antre bongkar di gudang', 'Muatan pabrik terlambat siap'];
+  const ETA_REASONS = ['Macet parah di tol', 'Truk mogok, menunggu montir', 'Ban truk bocor, ganti ban di jalan', 'Antre bongkar di gudang', 'Muatan pabrik terlambat siap'];
 
   // Ambil stok FEFO (expire paling dekat dulu). Hasil: [{ expiredDate, qty }]
   const takeFEFO = (s, want) => {
@@ -776,6 +779,9 @@ async function main() {
   // masuk gudang, jadi saldo stok tetap cocok:
   //   1. Delayed  : berangkat 5 hari lalu, ETA 2 hari lalu, belum tiba · alasan driver · force majeure menunggu admin
   //   2. Returning: berangkat 10 hari lalu, hari ini batal otomatis · truk sedang membawa barang balik ke pabrik
+  //   3. Delayed  : berangkat 4 hari lalu, ETA kemarin, ban bocor (bukan force majeure → tetap dihitung KPI driver)
+  //   4. Cancelled: pesanan hari ini dibatalkan admin sebelum truk berangkat
+  //   5. Bongkar  : berangkat kemarin, baru tiba di gudang ±40 menit lalu, sedang bongkar & cek barang (pin hijau di Live Map)
   {
     const topStates = [...state.values()].sort((a, b) => dailyNeed(b.p.id, today) - dailyNeed(a.p.id, today));
     const demo = (daysAgo, force, extra, offset) => {
@@ -786,6 +792,9 @@ async function main() {
     };
     demo(5, 'late', { _arrive: null, _late: 0, _reason: 'Banjir di jalur Pantura, truk tertahan sejak kemarin', _fm: 'requested' }, 0);
     demo(CANCEL_AFTER_DAYS, 'overdue', { _returnIn: 2, _reason: 'Truk mogok di Tuban, menunggu suku cadang dari Surabaya' }, 3);
+    demo(ETA_DAYS + 1, 'late', { _arrive: null, _late: 0, _reason: 'Ban truk bocor di tol Ngawi, ganti ban di bengkel terdekat' }, 6);
+    demo(0, 'cancel', {}, 9);
+    demo(1, 'ontime', { _arrive: today, _unloading: true }, 12);
   }
 
   // urut berdasarkan waktu driver mulai bertugas, supaya jadwal driver tidak bentrok
@@ -834,7 +843,10 @@ async function main() {
       }
       const stop = note._stops[0];
       const late = note._outcome === 'late' || overdue;
-      const reason = note._reason || pick(ETA_REASONS);
+      // ±25% keterlambatan karena force majeure (bencana / jalan ditutup) → alasan telat = alasan FM, lalu disetujui admin.
+      // Sisanya alasan biasa (macet, mogok, ban bocor, …) → tanggung jawab driver, tidak diajukan FM.
+      const fmCase = late && !note._reason && !note._fm && rand() < 0.25;
+      const reason = note._reason || pick(fmCase ? FM_REASONS : ETA_REASONS);
       // Lewat ETA → sistem menandai Delayed, driver wajib menulis alasan sebelum lanjut
       if (late && note.trackingStep >= 5 && tLate <= NOW) {
         addLog(note, tLate, { event: 'late', step: 5, stopId: stop.id, label: 'Past ETA',
@@ -846,13 +858,17 @@ async function main() {
         if (note._fm === 'requested') {
           note.fmStatus = 'requested'; note.fmReason = reason;
           addLog(note, new Date(tReason.getTime() + 0.5 * H), { event: 'fm', step: 5, label: 'Force Majeure Requested', note: reason, ...by(d) });
-        } else if (!note._fm && rand() < 0.25) {
-          note.fmStatus = 'approved'; note.fmReason = pick(FM_REASONS);
+        } else if (fmCase) {
+          note.fmStatus = 'approved'; note.fmReason = reason;
           addLog(note, new Date(tReason.getTime() + 0.5 * H), { event: 'fm', step: 5, label: 'Force Majeure Requested', note: note.fmReason, ...by(d) });
           addLog(note, new Date(tReason.getTime() + 2 * H), { event: 'fm', step: 5, label: 'Force Majeure Approved', note: 'Tidak dihitung pelanggaran KPI', ...adm });
         }
       }
-      if (arrived) {
+      if (note._unloading && note.trackingStep >= 5) { // demo: sudah check in di gudang, belum selesai bongkar (stok belum masuk)
+        const at = new Date(NOW.getTime() - 40 * 60000);
+        stop.status = 'arrived'; stop.arrivedAt = at; note.trackingStep = 6;
+        addLog(note, at, { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${warehouse.name}`, ...gpsNear(warehouse.name), accuracy: between(8, 25), ...by(d) });
+      } else if (arrived) {
         stop.status = 'done'; stop.arrivedAt = tArrive; stop.doneAt = tDone; stop.receivedBy = 'Pak Joko (Kepala Gudang)';
         addLog(note, clampNow(tArrive, 20), { event: 'step', step: 6, stopId: stop.id, label: `Arrived (Check In) — ${warehouse.name}`, ...gpsNear(warehouse.name), accuracy: between(8, 25), ...by(d) });
         const sh = note._items.reduce((a, x) => a + x.qtyShort, 0);
@@ -1035,6 +1051,32 @@ async function main() {
   await LeadtimeDelivery.bulkCreate(ltRows.filter((r) => keepNotes.some((n) => n.id === r.deliveryNoteId) || !r.deliveryNoteId).map(clean));
   await DeliveryNote.bulkCreate(keepNotes.map(clean));
   await DeliveryStop.bulkCreate(keepNotes.flatMap((n) => n._stops.filter((s) => n._items.some((it) => it.stopId === s.id))).map(clean));
+  // Foto bukti contoh di timeline SJ — diambil dari backend/seed-photos/<jenis>/ (lihat seed-photos.js)
+  // muat → truk dimuat · verifikasi → SJ bercap · check in → toko (70%) · bongkar → barang + SJ (+ karton rusak kalau ada)
+  // alasan telat (60%) & force majeure → macet / banjir · barang balik → retur
+  const { photos: PHOTO, found: photoKinds } = preparePhotos();
+  let photoCount = 0;
+  {
+    let ps = 20241210; // acak terpisah supaya data lain hasil seed tidak berubah
+    const prand = () => { ps = (ps * 1103515245 + 12345) % 2147483648; return ps / 2147483648; };
+    const ph = (kind) => (PHOTO[kind].length ? PHOTO[kind][Math.floor(prand() * PHOTO[kind].length)] : null); // folder kosong → tanpa foto
+    // jenis foto dari isi alasan: banjir → flood · ban bocor / mogok → flat-tire · selain itu → traffic
+    const weather = (t) => (/banjir|longsor|bencana|hujan|genang/i.test(t || '') ? 'flood' : /ban |bocor|mogok/i.test(t || '') ? 'flat-tire' : 'traffic');
+    for (const l of sjLogs) {
+      let list = [];
+      if (l.event === 'step') {
+        if (l.step === 3) list = [ph('loaded')];
+        else if (l.step === 4) list = [ph('sj')];
+        else if (l.step === 6) list = prand() < 0.7 ? [ph('arrived')] : [];
+        else if (l.step === 7) list = [ph('received'), ph('sj'), ...(/rusak/.test(l.note || '') ? [ph('damaged')] : [])];
+        else if (/^Returned/.test(l.label || '')) list = [ph('returned')];
+      } else if (l.event === 'lateReason') list = prand() < 0.6 ? [ph(weather(l.note))] : [];
+      else if (l.event === 'fm' && /Requested/.test(l.label || '')) list = [ph(weather(l.note))];
+      else if (l.event === 'issue') list = [ph(/rusak|penyok/i.test(l.note || '') ? 'damaged' : weather(l.note))];
+      list = list.filter(Boolean);
+      if (list.length) { l.photos = JSON.stringify(list); photoCount += list.length; }
+    }
+  }
   await DeliveryLog.bulkCreate(sjLogs.filter((l) => keepNotes.some((n) => n.id === l.deliveryNoteId)));
 
   // Live Map: jejak GPS truk yang sedang di jalan — HP driver mengirim lokasi tiap POSITION_EVERY_MIN menit.
@@ -1086,6 +1128,9 @@ async function main() {
     const used = keepNotes.filter((n) => n.vehicleId);
     const fill = used.reduce((a, n) => a + Math.min(1, n._items.reduce((x, it) => x + it.qtyOrder, 0) / FLEET[n.vehicleId - 1].capacity), 0) / (used.length || 1);
     console.log(`      Trucks: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}% · Live Map: ${positions.length} titik GPS`);
+  console.log(photoKinds.length
+    ? `      Foto bukti: ${photoCount} foto di timeline SJ (dari seed-photos/: ${photoKinds.join(', ')})`
+    : '      Foto bukti: belum ada — folder backend/seed-photos/ (loaded, sj, arrived, received, damaged, traffic, flood, flat-tire, returned) sudah dibuat, isi foto lalu seed ulang');
   }
   console.log(`      Sell Out ber-SJ: ${keepNotes.length - inNotes.length} · ${locs.length} lokasi · ${drivers.length} driver · item Leadtime Sell In ${ltRows.filter((r) => r.direction === 'inbound').length}`);
   void userIdByName;
