@@ -326,7 +326,7 @@ const cancelSJ = async (id, reason, user) => {
       await it.update({ stockApplied: false, stockBatches: null });
     }
   }
-  await note.update({ status: 'Cancelled', notes: text.slice(0, 500), stockApplied: false });
+  await note.update({ status: 'Cancelled', notes: text.slice(0, 500), stockApplied: false, completedAt: new Date() });
   await syncItems(note);
   await log(note, user, { event: 'cancel', step: note.trackingStep, label: 'Cancelled', note: text + (restored ? ` · ${restored} karton kembali ke stok gudang` : '') });
   return { note: await getFull(note.id), restored };
@@ -833,22 +833,27 @@ const liveMap = async () => {
   return { notes: data, locations, everyMin: POSITION_EVERY_MIN, staleAfterMin: STALE_AFTER_MIN };
 };
 
-const driverList = async (driverId, scope) => {
+// Aktif: semua SJ yang masih berjalan (termasuk Returning).
+// History: yang sudah selesai / batal, terbaru SELESAI di atas, per halaman (limit) — total dikirim terpisah supaya angka di tab tetap benar.
+const HISTORY_STATUS = ['Delivered', 'Delivered - Short', 'Cancelled'];
+const HISTORY_ORDER = [['completedAt', 'DESC'], ['departDate', 'DESC'], ['id', 'DESC']];
+const driverList = async (driverId, scope, limit = 30) => {
   const history = scope === 'history';
-  const where = { driverId, status: { [Op.in]: history ? ['Delivered', 'Delivered - Short', 'Cancelled'] : ACTIVE_SJ_STATUS } }; // aktif termasuk Returning
+  const where = { driverId, status: { [Op.in]: history ? HISTORY_STATUS : ACTIVE_SJ_STATUS } };
   if (history) {
-    const ids = await DeliveryNote.findAll({ where, attributes: ['id'], order: [['departDate', 'DESC'], ['id', 'DESC']], limit: 30, raw: true });
+    const ids = await DeliveryNote.findAll({ where, attributes: ['id'], order: HISTORY_ORDER, limit, raw: true });
     where.id = { [Op.in]: ids.map((x) => x.id) };
   }
   return DeliveryNote.findAll({
     where, include: fullInclude(),
-    order: [['departDate', history ? 'DESC' : 'ASC'], ['id', history ? 'DESC' : 'ASC'], ...fullOrder],
+    order: history ? [...HISTORY_ORDER, ...fullOrder] : [['departDate', 'ASC'], ['id', 'ASC'], ...fullOrder],
   });
 };
+const driverHistoryTotal = (driverId) => DeliveryNote.count({ where: { driverId, status: { [Op.in]: HISTORY_STATUS } } });
 
 module.exports = {
   SJError, getFull, list, driversWithLoad, heldSJOf, sellInCapacity, pickVehicle, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
-  advance, finishSJ, reportIssue, driverList, syncItems, requestFM, decideFM, driverKpi, applyServiceLevel,
+  advance, finishSJ, reportIssue, driverList, driverHistoryTotal, syncItems, requestFM, decideFM, driverKpi, applyServiceLevel,
   explainDelay, returnSJ, sweepOverdue, autoCancel, needsDelayReason, cutoffOf, recordPosition, liveMap, isMoving,
   PENALTY_THRESHOLD, PENALTY_RATE,
 };

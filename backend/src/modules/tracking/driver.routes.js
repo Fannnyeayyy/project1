@@ -1,6 +1,6 @@
 /**
  * driver.routes.js — API khusus role driver: hanya SURAT JALAN yang ditugaskan ke dirinya.
- *   GET  /api/driver/sj?scope=active|history
+ *   GET  /api/driver/sj?scope=active|history[&limit=30]   (history: + total semua SJ selesai/batal)
  *   POST /api/driver/sj/:id/step   { step, items: [...], checkerName, receivedBy, note, photos[], latitude, longitude }
  *   POST /api/driver/sj/:id/issue  { note, photos[], latitude, longitude }  → Lapor Kendala (status Delayed)
  *   POST /api/driver/sj/:id/late     { note, photos[] }     → alasan telat (wajib kalau lewat ETA, sebelum bisa lanjut)
@@ -26,7 +26,12 @@ const readGps = (b) => {
 const fail = (res, e) => res.status(e.code || 500).json({ success: false, message: e.message });
 
 router.get('/sj', async (req, res) => {
-  try { res.json({ success: true, data: await sj.driverList(req.user.id, req.query.scope) }); } catch (e) { fail(res, e); }
+  try {
+    if (req.query.scope !== 'history') return res.json({ success: true, data: await sj.driverList(req.user.id, 'active') });
+    const limit = Math.min(Math.max(parseInt(req.query.limit) || 30, 1), 500);
+    const [data, total] = await Promise.all([sj.driverList(req.user.id, 'history', limit), sj.driverHistoryTotal(req.user.id)]);
+    res.json({ success: true, data, total });
+  } catch (e) { fail(res, e); }
 });
 
 router.post('/sj/:id/step', async (req, res) => {

@@ -38,7 +38,7 @@ export const getLiveMap        = () => call(async () => (await api.get("/trackin
 export const getDriverKpi      = (params) => call(async () => (await api.get("/tracking/kpi/drivers", { params })).data);     // { from, to }
 
 // ── SURAT JALAN: DRIVER ─────────────────────────────────────────────────────
-export const getMySJ      = (scope = "active") => call(async () => (await api.get("/driver/sj", { params: { scope } })).data);
+export const getMySJ      = (scope = "active", limit) => call(async () => (await api.get("/driver/sj", { params: { scope, limit } })).data); // history: + total
 export const advanceStep  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/step`, body)).data);
 export const reportIssue  = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/issue`, body)).data); // { note, photos, latitude, longitude }
 export const explainDelay = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/late`, body)).data);  // { note, photos } — wajib kalau lewat ETA

@@ -12,7 +12,7 @@
  *   - History            : SJ yang sudah selesai / dibatalkan + KPI driver 90 hari terakhir
  * Daftar SJ refresh otomatis tiap 30 detik.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight, CheckCircle2, X, Navigation,
@@ -708,21 +708,24 @@ function KpiCard({ kpi }) {
 }
 
 // Kelompok kartu SJ (Waiting for you / In progress / History)
-function Section({ icon, title, hint, list, onOpen }) {
+function Section({ icon, title, hint, list, onOpen, total, footer }) {
   const Icon = icon;
   if (!list.length) return null;
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: "#1e293b" }}><Icon size={15} /> {title} <span style={{ color: "#94a3b8" }}>({list.length})</span></h2>
+        <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: "#1e293b" }}><Icon size={15} /> {title} <span style={{ color: "#94a3b8" }}>({total > list.length ? `${list.length} of ${total}` : list.length})</span></h2>
         {hint && <p className="text-xs" style={{ color: "#64748b" }}>{hint}</p>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {list.map((x) => <SJCard key={x.id} sj={x} onOpen={onOpen} />)}
       </div>
+      {footer}
     </section>
   );
 }
+
+const HISTORY_PAGE = 30; // History dimuat per 30 SJ (terbaru selesai di atas)
 
 // ── Halaman ─────────────────────────────────────────────────────────────────
 export default function Driver() {
@@ -731,6 +734,9 @@ export default function Driver() {
   const [tab, setTab] = useState("active");
   const [active, setActive] = useState([]);
   const [history, setHistory] = useState([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE); // "Load more" menambah 30
+  const limitRef = useRef(HISTORY_PAGE); // dipakai refresh otomatis tiap 30 detik
   const [loading, setLoading] = useState(true);
   const [stepSJ, setStepSJ] = useState(null);
   const [issueSJ, setIssueSJ] = useState(null);
@@ -743,9 +749,9 @@ export default function Driver() {
 
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
-    const [a, h, k] = await Promise.all([getMySJ("active"), getMySJ("history"), getMyKpi(90)]);
+    const [a, h, k] = await Promise.all([getMySJ("active"), getMySJ("history", limitRef.current), getMyKpi(90)]);
     if (a.success) setActive(a.data);
-    if (h.success) setHistory(h.data);
+    if (h.success) { setHistory(h.data); setHistoryTotal(h.total ?? h.data.length); }
     if (k.success) setKpi(k.data);
     if (!a.success && !silent) setToast({ message: a.message, type: "error" });
     if (!silent) setLoading(false);
@@ -755,6 +761,16 @@ export default function Driver() {
     const timer = setInterval(() => { if (!document.hidden) load(true); }, 30000);
     return () => clearInterval(timer);
   }, []);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = async () => {
+    const next = historyLimit + HISTORY_PAGE;
+    setLoadingMore(true);
+    const h = await getMySJ("history", next);
+    if (h.success) { setHistory(h.data); setHistoryTotal(h.total ?? h.data.length); }
+    limitRef.current = next;
+    setHistoryLimit(next);
+    setLoadingMore(false);
+  };
 
   // Live Map: selama truk di jalan (On the Way / Returning) HP mengirim lokasi ke admin tiap 10 menit.
   // Hanya berjalan selama halaman ini terbuka (aplikasi web) — admin melihat "lokasi terakhir … lalu" kalau terputus.
@@ -818,7 +834,7 @@ export default function Driver() {
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white w-full sm:max-w-sm" style={{ border: "1px solid #e2e8f0" }}>
           {[
             { key: "active", label: "My SJ", icon: ClipboardList, n: active.length },
-            { key: "history", label: "History", icon: HistoryIcon, n: history.length },
+            { key: "history", label: "History", icon: HistoryIcon, n: historyTotal },
           ].map(({ key, label, icon, n }) => {
             const Icon = icon;
             return (
@@ -850,7 +866,13 @@ export default function Driver() {
           </>
         )}
         {tab === "history" && <KpiCard kpi={kpi} />}
-        {tab === "history" && <Section icon={HistoryIcon} title="Finished & cancelled" list={history} onOpen={(x) => setOpenId(x.id)} />}
+        {tab === "history" && <Section icon={HistoryIcon} title="Finished & cancelled" list={history} total={historyTotal} onOpen={(x) => setOpenId(x.id)}
+          footer={history.length < historyTotal && (
+            <button onClick={loadMore} disabled={loadingMore} className="self-center px-5 py-2.5 rounded-xl text-sm font-semibold bg-white"
+              style={{ border: "1px solid #e2e8f0", color: "#2563eb", opacity: loadingMore ? 0.6 : 1 }}>
+              {loadingMore ? "Loading…" : `Load more (${historyTotal - history.length} older)`}
+            </button>
+          )} />}
 
         {!loading && (tab === "active" ? active : history).length === 0 && (
           <div className="bg-white rounded-2xl p-10 text-center" style={{ border: "1px solid #e2e8f0" }}>
