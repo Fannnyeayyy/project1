@@ -54,7 +54,7 @@ const popupHtml = (n) => {
   </div>`;
 };
 
-const HOME = [-7.676, 110.676]; // gudang Ceper, Klaten
+const HOME = [-7.538842, 110.832566]; // Gudang PT Tiga Mutiara Prima, Mojosongo, Solo
 
 export default function LiveMap({ notes = [], locations = [], selectedId = null, onSelect, onOpen, height = 420, showAllPlaces = false }) {
   const boxRef = useRef(null);

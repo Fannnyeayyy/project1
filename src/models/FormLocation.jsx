@@ -104,15 +104,15 @@ export default function FormLocation({ isOpen, onClose, onSubmit, editData }) {
 
           <div>
             <label style={ls}>City</label>
-            <input value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Klaten" style={ic(false)} maxLength={100} />
+            <input value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Surakarta" style={ic(false)} maxLength={100} />
           </div>
 
           <div>
             <label style={ls}>Map point <span className="normal-case font-normal tracking-normal" style={{ color: "#94a3b8" }}>— click the map or drag the pin (used by Live Map)</span></label>
             <PointPicker lat={form.latitude} lng={form.longitude} onChange={(la, lo) => { set("latitude", la); set("longitude", lo); }} />
             <div className="grid grid-cols-[1fr_1fr_auto] gap-2 mt-2">
-              <input value={form.latitude} onChange={(e) => set("latitude", e.target.value)} placeholder="Latitude, e.g. -7.676" style={ic(errors.latitude)} />
-              <input value={form.longitude} onChange={(e) => set("longitude", e.target.value)} placeholder="Longitude, e.g. 110.676" style={ic(errors.latitude)} />
+              <input value={form.latitude} onChange={(e) => set("latitude", e.target.value)} placeholder="Latitude, e.g. -7.5388" style={ic(errors.latitude)} />
+              <input value={form.longitude} onChange={(e) => set("longitude", e.target.value)} placeholder="Longitude, e.g. 110.8326" style={ic(errors.latitude)} />
               <button type="button" onClick={() => { set("latitude", ""); set("longitude", ""); }} className="px-3 rounded-lg text-xs font-semibold"
                 style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Clear</button>
             </div>

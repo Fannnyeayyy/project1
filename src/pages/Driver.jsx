@@ -24,7 +24,7 @@ import Toast from "../components/Toast";
 import { clearSession } from "../utils/auth";
 import { getMySJ, advanceStep, reportIssue, explainDelay, returnSJ, requestFM, getMyKpi, sendPosition } from "../services/trackingService";
 import {
-  LAST_STEP, STEPS, NEXT_ACTION, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDayShort,
+  LAST_STEP, STEPS, NEXT_ACTION, stepLabel, fullAddress, mapsPoint, sjTotals, fmtPct, fmtRp, fmtDay, fmtDayShort,
   currentStop, isLateSJ, etaWarning, fmtPctFloor, FM_STATUS, lastLog, isRunningSJ, lateStopOf, needsDelayReason, cutoffOf,
   isMovingSJ, POSITION_EVERY_MIN,
 } from "../constants/tracking";
@@ -36,7 +36,10 @@ import { getGps } from "../utils/imageCompress";
 const ISSUE_PRESETS = ["Traffic jam", "Vehicle breakdown", "Flat tyre", "Bad weather", "Waiting to unload", "Goods not ready at origin"];
 const DELAY_PRESETS = ["Heavy traffic", "Vehicle breakdown", "Flat tyre", "Waiting to load / unload", "Road closed, taking a detour", "Bad weather"];
 const FM_PRESETS = ["Flood on the route", "Landslide, road closed", "Road closed by police / accident", "Natural disaster", "Riot / demonstration"];
-const mapsUrl = (loc) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(loc))}`;
+// Ada titik peta → buka tepat di koordinatnya; belum ada → cari pakai alamat
+const mapsUrl = (loc) => (loc?.latitude != null && loc?.longitude != null
+  ? mapsPoint(loc.latitude, loc.longitude)
+  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress(loc))}`);
 const inp = { border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 14px", fontSize: 16, width: "100%", outline: "none", color: "#1e293b", background: "white" };
 const lbl = { fontSize: 12, fontWeight: 700, color: "#64748b", display: "block", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" };
 const numInp = { ...inp, padding: "8px 6px", fontSize: 15, textAlign: "center", width: 64 };

@@ -157,14 +157,14 @@ const COVERAGE_GT = {
   ],
   stores: {
     'Toko Budi':                    [1, 1, 1, 1, 1],
-    'Kios Ceria Klaten':            [1, 1, 1, 1, 1],
+    'Kios Ceria Nusukan':           [1, 1, 1, 1, 1],
     'Kios Cintya Delanggu':         [1, 1, 0, 1, 0],
-    'Kios Claudya Pedan':           [1, 0, 1, 0, 1],
-    'Kios Cristan Karanganom':      [1, 1, 0, 1, 1],
-    'Kios Cristin Juwiring':        [1, 1, 1, 1, 1],
-    'Kios Dwi Trucuk':              [1, 0, 1, 0, 0],
-    'Kios Damai Polanharjo':        [1, 1, 0, 1, 1],
-    'Kios Dealova':                 [1, 1, 1, 1, 1],
+    'Kios Claudya Kartasura':       [1, 0, 1, 0, 1],
+    'Kios Cristan Jongke':          [1, 1, 0, 1, 1],
+    'Kios Cristin Boyolali':        [1, 1, 1, 1, 1],
+    'Kios Dwi Sukoharjo':           [1, 0, 1, 0, 0],
+    'Kios Damai Palur':             [1, 1, 0, 1, 1],
+    'Kios Dealova Klaten':          [1, 1, 1, 1, 1],
     'Toko Anwar':                   [1, 1, 1, 1, 1],
   },
 };
@@ -183,11 +183,11 @@ const COVERAGE_MT = {
     'NDEO Roll On Cool Kick Cool Blue 50ml',
   ],
   stores: {
-    'Mirota Klaten':    [1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
-    'Mirota Delanggu':  [1, 1, 1, 0, 1, 1, 0, 1, 1, 0],
-    'Luwes 1':          [1, 1, 0, 1, 0, 1, 1, 0, 1, 0],
-    'Luwes 2':          [1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
-    'Mirota Cawas':     [1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+    'Luwes Kestalan':   [1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
+    'Luwes Nusukan':    [1, 1, 1, 0, 1, 1, 0, 1, 1, 0],
+    'Luwes Lojiwetan':  [1, 1, 0, 1, 0, 1, 1, 0, 1, 0],
+    'Luwes Gading':     [1, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+    'Luwes Honggowongso':[1, 1, 0, 1, 1, 1, 0, 1, 0, 1],
   },
 };
 
@@ -353,7 +353,10 @@ async function main() {
   //   semua perubahan stok           → Kartu Stok (penjualan dicatat per minggu per channel)
   //   2 minggu terakhir              → pengiriman ber-driver di Order Tracking (inbound & outbound)
   // ============================================================
-  const NOW = new Date();
+  // Aksi driver/admin di contoh "hari ini" dihitung mundur dari NOW. Kalau seed dijalankan malam (≥ 18.00),
+  // NOW dipatok ke 17.30 hari ini supaya aksi tetap di jam kerja · REAL_NOW dipakai untuk GPS (truk tetap jalan malam hari).
+  const REAL_NOW = new Date();
+  const NOW = REAL_NOW.getHours() >= 18 ? new Date(new Date(REAL_NOW).setHours(17, 30, 0, 0)) : REAL_NOW;
   const H = 3600 * 1000;
   const accs = Object.keys(ACCOUNTS);
   const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -395,49 +398,43 @@ async function main() {
   }, 0);
 
   // ---------- 2. Lokasi & driver (dipakai pengiriman ber-driver 2 minggu terakhir) ----------
-  // Alamat fiktif (contoh) — semua tujuan di sekitar gudang Ceper, Klaten (radius ±15 km)
-  // Koordinat perkiraan per kecamatan, dipakai untuk titik GPS driver saat Check In.
-  const KEC = {
-    Ceper: [-7.676, 110.676], Pedan: [-7.700, 110.700], Karangdowo: [-7.708, 110.739], Juwiring: [-7.640, 110.735],
-    Delanggu: [-7.617, 110.700], Polanharjo: [-7.590, 110.680], Trucuk: [-7.722, 110.663], Cawas: [-7.773, 110.717],
-    'Klaten Tengah': [-7.706, 110.606], 'Klaten Utara': [-7.690, 110.610], Karanganom: [-7.640, 110.640],
-    Kalikotes: [-7.730, 110.620], Jogonalan: [-7.715, 110.555],
-  };
+  // Lokasi & koordinat ASLI dari Google Maps (Des 2026) — area kerja PT Tiga Mutiara Prima: Karesidenan Surakarta (Solo Raya).
+  // Gudang = PT Tiga Mutiara Prima, Jl. Serut No. 21 Mojosongo, Solo. DC Indomaret & Alfamart = DC cabang Klaten yang asli.
+  // Modern Trade = Luwes (supermarket lokal Solo) & Laris Kartasura. General Trade = kios / toko grosir di pasar-pasar Solo Raya
+  // (nama kios contoh, titiknya pasar asli). Pabrik principal Beiersdorf di Malang tetap contoh.
   const LOCATIONS = [
-    { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101' },
-    { name: 'Gudang PT Tiga Mutiara Prima', type: 'warehouse', address: 'Jl. Solo–Yogya Km 3 No. 45, Ngawonggo, Ceper', city: 'Klaten', pic: 'Kepala Gudang', phone: '0272-555-0145' },
+    { name: 'Pabrik Principal (Beiersdorf)', type: 'factory', address: 'Jl. Raya Industri Kav. 12, Kawasan Industri', city: 'Malang', pic: 'Bagian Ekspedisi', phone: '0341-555-0101', latitude: -7.9666, longitude: 112.6326 },
+    { name: 'Gudang PT Tiga Mutiara Prima', type: 'warehouse', address: 'Jl. Serut No. 21, Mojosongo, Kec. Jebres', city: 'Surakarta', pic: 'Kepala Gudang', phone: '0271-856064', latitude: -7.538842, longitude: 110.832566 },
   ];
   // Customer per channel — Key Account kirim ke DC (pusat distribusi), MT & GT langsung ke toko.
-  // [nama, jalan, kecamatan, PIC] — kota semuanya Klaten.
+  // [nama, alamat, kota, PIC, lat, lng]
   const CUSTOMERS = {
     indomaret: [
-      ['DC Indomaret Klaten', 'Jl. Pemuda Selatan No. 88', 'Klaten Tengah', 'Receiving DC'],
-      ['DC Indomaret Jogonalan', 'Jl. Raya Solo–Yogya Km 8', 'Jogonalan', 'Receiving DC'],
+      ['DC Indomaret Klaten', 'Petung, Blanceran, Kec. Karanganom', 'Klaten', 'Receiving DC', -7.663107, 110.663054],
     ],
     alfamart: [
-      ['DC Alfamart Klaten', 'Jl. Ki Hajar Dewantara No. 21', 'Klaten Utara', 'Receiving DC'],
-      ['DC Alfamart Delanggu', 'Jl. Raya Delanggu–Solo No. 40', 'Delanggu', 'Receiving DC'],
+      ['DC Alfamart Klaten', 'Jl. Raya Solo–Yogyakarta Km 22, Sekaran, Banaran, Kec. Delanggu', 'Klaten', 'Receiving DC', -7.639101, 110.691417],
     ],
     mt: [
-      ['Swalayan Mitra Sejahtera', 'Jl. Raya Pedan No. 9', 'Pedan', 'Bu Rina'],
-      ['Mirota Klaten', 'Jl. Pemuda No. 150', 'Klaten Tengah', 'Kepala Toko'],
-      ['Mirota Delanggu', 'Jl. Raya Delanggu No. 12', 'Delanggu', 'Kepala Toko'],
-      ['Mirota Cawas', 'Jl. Raya Cawas No. 5', 'Cawas', 'Kepala Toko'],
-      ['Luwes 1', 'Jl. Veteran No. 120', 'Klaten Utara', 'Kepala Toko'],
-      ['Luwes 2', 'Jl. Raya Juwiring No. 55', 'Juwiring', 'Kepala Toko'],
+      ['Luwes Kestalan', 'Jl. Letjen S. Parman, Kestalan, Kec. Banjarsari', 'Surakarta', 'Kepala Toko', -7.561082, 110.823899],
+      ['Luwes Nusukan', 'Jl. Sriwijaya Utara IV No. 7, Nusukan, Kec. Banjarsari', 'Surakarta', 'Kepala Toko', -7.541760, 110.820297],
+      ['Luwes Lojiwetan', 'Jl. Kapten Mulyadi No. 105, Kedung Lumbu, Kec. Pasar Kliwon', 'Surakarta', 'Kepala Toko', -7.573401, 110.833406],
+      ['Luwes Gading', 'Jl. Veteran No. 50, Gajahan, Kec. Pasar Kliwon', 'Surakarta', 'Kepala Toko', -7.583130, 110.824949],
+      ['Luwes Honggowongso', 'Jl. Honggowongso, Sriwedari, Kec. Laweyan', 'Surakarta', 'Kepala Toko', -7.569072, 110.817087],
+      ['Supermarket Laris Kartasura', 'Jl. A. Yani No. 14, Kartasura', 'Sukoharjo', 'Kepala Toko', -7.550810, 110.737914],
     ],
     gt: [
-      ['Toko Berkah Jaya', 'Jl. Pasar Ceper No. 17', 'Ceper', 'Pak Slamet'],
-      ['Toko Budi', 'Jl. Ngawonggo No. 8', 'Ceper', 'Pemilik Toko'],
-      ['Kios Ceria Klaten', 'Jl. Pasar Srago No. 14', 'Klaten Tengah', 'Pemilik Toko'],
-      ['Kios Cintya Delanggu', 'Jl. Pasar Delanggu No. 22', 'Delanggu', 'Pemilik Toko'],
-      ['Kios Claudya Pedan', 'Jl. Pasar Pedan No. 31', 'Pedan', 'Pemilik Toko'],
-      ['Kios Cristan Karanganom', 'Jl. Raya Karanganom No. 6', 'Karanganom', 'Pemilik Toko'],
-      ['Kios Cristin Juwiring', 'Jl. Pasar Juwiring No. 19', 'Juwiring', 'Pemilik Toko'],
-      ['Kios Dwi Trucuk', 'Jl. Raya Trucuk No. 44', 'Trucuk', 'Pemilik Toko'],
-      ['Kios Damai Polanharjo', 'Jl. Umbul Cokro No. 3', 'Polanharjo', 'Pemilik Toko'],
-      ['Kios Dealova', 'Jl. Pasar Karangdowo No. 27', 'Karangdowo', 'Pemilik Toko'],
-      ['Toko Anwar', 'Jl. Raya Kalikotes No. 11', 'Kalikotes', 'Pemilik Toko'],
+      ['Toko Berkah Jaya', 'Pasar Legi, Jl. Letjen S. Parman No. 19, Setabelan, Kec. Banjarsari', 'Surakarta', 'Pak Slamet', -7.562655, 110.824722],
+      ['Toko Anwar', 'Pasar Legi (sisi utara), Kestalan, Kec. Banjarsari', 'Surakarta', 'Pemilik Toko', -7.561443, 110.822986],
+      ['Toko Budi', 'Pasar Gede, Jl. Jend. Urip Sumoharjo, Sudiroprajan, Kec. Jebres', 'Surakarta', 'Pemilik Toko', -7.569377, 110.831556],
+      ['Kios Ceria Nusukan', 'Pasar Nusukan, Jl. Kapten Piere Tendean No. 87B, Kec. Banjarsari', 'Surakarta', 'Pemilik Toko', -7.547074, 110.821048],
+      ['Kios Cristan Jongke', 'Pasar Jongke, Jl. Dr. Rajiman, Pajang, Kec. Laweyan', 'Surakarta', 'Pemilik Toko', -7.567553, 110.789299],
+      ['Kios Claudya Kartasura', 'Pasar Kartasura, Jl. Kartasura–Sambon, Kartasura', 'Sukoharjo', 'Pemilik Toko', -7.551747, 110.740462],
+      ['Kios Dwi Sukoharjo', 'Pasar Ir. Soekarno, Gawanan, Kec. Sukoharjo', 'Sukoharjo', 'Pemilik Toko', -7.678919, 110.841205],
+      ['Kios Damai Palur', 'Pasar Palur, Jl. Raya Terminal Palur, Ngringo, Kec. Jaten', 'Karanganyar', 'Pemilik Toko', -7.566359, 110.873277],
+      ['Kios Cristin Boyolali', 'Pasar Kota Boyolali, Jl. Simo–Ampel, Siswodipuran', 'Boyolali', 'Pemilik Toko', -7.534852, 110.601921],
+      ['Kios Cintya Delanggu', 'Pasar Delanggu, Jl. Solo–Jogja, Gatak, Kec. Delanggu', 'Klaten', 'Pemilik Toko', -7.620983, 110.699257],
+      ['Kios Dealova Klaten', 'Pasar Gedhe Klaten, Jl. Cendrawasih, Tegalmulyo, Kec. Klaten Tengah', 'Klaten', 'Pemilik Toko', -7.703728, 110.603361],
     ],
   };
   // Semua toko di data coverage wajib punya alamat di atas
@@ -446,15 +443,14 @@ async function main() {
       if (!CUSTOMERS[acc].some(([n]) => n === name)) throw new Error(`Alamat toko ${name} belum ada di CUSTOMERS.${acc}`);
     }
   }
-  const COORD = { 'Pabrik Principal (Beiersdorf)': [-7.9666, 112.6326], 'Gudang PT Tiga Mutiara Prima': [-7.6531, 110.6735] }; // nama lokasi → [lat, lng]
-  for (const l of LOCATIONS) [l.latitude, l.longitude] = COORD[l.name];
+  const COORD = Object.fromEntries(LOCATIONS.map((l) => [l.name, [l.latitude, l.longitude]])); // nama lokasi → [lat, lng]
   const alongRoute = (a, b, f) => ({ latitude: +(a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.01).toFixed(6), longitude: +(a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.01).toFixed(6) });
-  const gpsNear = (name) => { const [la, lo] = COORD[name] || KEC.Ceper; return { latitude: +(la + (rand() - 0.5) * 0.004).toFixed(6), longitude: +(lo + (rand() - 0.5) * 0.004).toFixed(6) }; };
+  const gpsNear = (name) => { const [la, lo] = COORD[name] || COORD[LOCATIONS[1].name]; return { latitude: +(la + (rand() - 0.5) * 0.004).toFixed(6), longitude: +(lo + (rand() - 0.5) * 0.004).toFixed(6) }; };
   let phoneNo = 100;
   for (const [account, list] of Object.entries(CUSTOMERS)) {
-    for (const [name, street, kec, pic] of list) {
-      COORD[name] = KEC[kec];
-      LOCATIONS.push({ name, type: 'customer', account, address: `${street}, ${kec}`, city: 'Klaten', pic, latitude: KEC[kec][0], longitude: KEC[kec][1], phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
+    for (const [name, address, city, pic, latitude, longitude] of list) {
+      COORD[name] = [latitude, longitude];
+      LOCATIONS.push({ name, type: 'customer', account, address, city, pic, latitude, longitude, phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
     }
   }
   const locs = await Location.bulkCreate(LOCATIONS);
@@ -497,7 +493,7 @@ async function main() {
   let ltId = 0; let sjId = 0; let stopSeqId = 0;
   const sjSeq = {};
   const sjNoFor = (d) => { const k = iso(d).replace(/-/g, ''); sjSeq[k] = (sjSeq[k] || 0) + 1; return `SJ-${k}-${String(sjSeq[k]).padStart(3, '0')}`; };
-  const FM_REASONS = ['Banjir di jalur Pantura', 'Jalan longsor di jalur Malang–Kediri', 'Penutupan jalan karena bencana', 'Kecelakaan beruntun, jalan ditutup polisi'];
+  const FM_REASONS = ['Banjir di jalur Ngawi–Sragen', 'Jalan longsor di jalur Malang–Kediri', 'Penutupan jalan karena bencana', 'Kecelakaan beruntun, jalan ditutup polisi'];
   const ETA_REASONS = ['Macet parah di tol', 'Truk mogok, menunggu montir', 'Ban truk bocor, ganti ban di jalan', 'Antre bongkar di gudang', 'Muatan pabrik terlambat siap'];
 
   // Ambil stok FEFO (expire paling dekat dulu). Hasil: [{ expiredDate, qty }]
@@ -749,7 +745,7 @@ async function main() {
   makeTodaySO([{ acc: 'alfamart', cust: pickCustomer('alfamart'), products: withStock('alfamart', 3, 2) }])._waiting = true;
 
   // ---------- 5. Tahap, status, driver, dan riwayat tiap Surat Jalan ----------
-  const PLATES = ['AD 8123 KA', 'AD 8456 KB', 'AB 8789 KC', 'AD 9012 KD', 'AB 9345 KE'];
+  const PLATES = ['AD 8123 KA', 'AD 8456 KB', 'AD 8789 KC', 'AD 9012 KD', 'AD 9345 KE'];
   const plateOf = Object.fromEntries(drivers.map((d, i) => [d.id, PLATES[i % PLATES.length]]));
   const busyUntil = new Map(drivers.map((d) => [d.id, 0]));
   // driver yang paling cepat bebas (1 driver = 1 SJ aktif)
@@ -790,8 +786,8 @@ async function main() {
         .map((st) => ({ s: st, qty: Math.max(20, Math.round(dailyNeed(st.p.id, today) * between(8, 12))), acc: accountFor(st.p, keluar) }));
       return Object.assign(makeSellInTruck(keluar, entries, false, force), extra);
     };
-    demo(5, 'late', { _arrive: null, _late: 0, _reason: 'Banjir di jalur Pantura, truk tertahan sejak kemarin', _fm: 'requested' }, 0);
-    demo(CANCEL_AFTER_DAYS, 'overdue', { _returnIn: 2, _reason: 'Truk mogok di Tuban, menunggu suku cadang dari Surabaya' }, 3);
+    demo(5, 'late', { _arrive: null, _late: 0, _reason: 'Banjir di jalur Ngawi–Sragen, truk tertahan sejak kemarin', _fm: 'requested' }, 0);
+    demo(CANCEL_AFTER_DAYS, 'overdue', { _returnIn: 2, _reason: 'Truk mogok di Nganjuk, menunggu suku cadang dari Surabaya' }, 3);
     demo(ETA_DAYS + 1, 'late', { _arrive: null, _late: 0, _reason: 'Ban truk bocor di tol Ngawi, ganti ban di bengkel terdekat' }, 6);
     demo(0, 'cancel', {}, 9);
     demo(1, 'ontime', { _arrive: today, _unloading: true }, 12);
@@ -1013,7 +1009,7 @@ async function main() {
   const FLEET = [
     ['AD 1801 BA', 'Wingbox'], ['AD 1802 BA', 'Wingbox'], ['AD 1803 BA', 'Wingbox'], ['AD 1804 BA', 'Wingbox'],
     ['AD 1851 BB', 'Fuso'], ['AD 1852 BB', 'Fuso'], ['AD 1853 BB', 'Fuso'],
-    ['AD 8123 KA', 'CDD'], ['AD 8456 KB', 'CDD'], ['AB 8789 KC', 'CDE'], ['AD 9012 KD', 'CDE'], ['AB 9345 KE', 'Blind Van'],
+    ['AD 8123 KA', 'CDD'], ['AD 8456 KB', 'CDD'], ['AD 8789 KC', 'CDE'], ['AD 9012 KD', 'CDE'], ['AD 9345 KE', 'Blind Van'],
   ].map(([plate, type], i) => ({ id: i + 1, plate, type, capacity: VEHICLE_TYPES[type].capacity, _use: VEHICLE_TYPES[type].use, _free: 0 }));
   {
     const loadOf = (n) => n._items.reduce((a, x) => a + x.qtyOrder, 0);
@@ -1106,10 +1102,10 @@ async function main() {
         t0 = [...logs].reverse().find((l) => l.event === 'step')?.createdAt;
       }
       if (!from || !to) continue;
-      t0 = t0 || new Date(NOW.getTime() - 2 * H_MS);
+      t0 = t0 || new Date(REAL_NOW.getTime() - 2 * H_MS);
       const dist = Math.max(1, km(from, to));
       const speed = dist > 60 ? 45 : 22;
-      const end = new Date(NOW.getTime() - (n.fmStatus === 'requested' ? 3 * H_MS : between(1, POSITION_EVERY_MIN - 1) * 60000));
+      const end = new Date(REAL_NOW.getTime() - (n.fmStatus === 'requested' ? 3 * H_MS : between(1, POSITION_EVERY_MIN - 1) * 60000));
       const start = Math.max(t0.getTime(), end.getTime() - 12 * H_MS);
       for (let t = start; t <= end.getTime(); t += POSITION_EVERY_MIN * 60000) {
         const f = Math.min(cap, (speed * (t - t0.getTime())) / H_MS / dist);

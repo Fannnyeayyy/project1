@@ -10,7 +10,7 @@ const pin = L.divIcon({
   className: "", iconSize: [22, 22], iconAnchor: [11, 11],
   html: '<div style="width:22px;height:22px;border-radius:50%;background:#2563eb;border:3px solid white;box-shadow:0 1px 4px rgba(15,23,42,.4)"></div>',
 });
-const DEFAULT_CENTER = [-7.676, 110.676]; // Ceper, Klaten (gudang)
+const DEFAULT_CENTER = [-7.538842, 110.832566]; // Gudang PT Tiga Mutiara Prima, Mojosongo, Solo
 
 export default function PointPicker({ lat, lng, onChange, height = 200 }) {
   const boxRef = useRef(null);
