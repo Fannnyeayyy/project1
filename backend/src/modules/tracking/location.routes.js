@@ -13,6 +13,10 @@ const pickFields = (body) => {
   const out = {};
   for (const f of FIELDS) out[f] = typeof body[f] === 'string' ? body[f].trim() || null : body[f] ?? null;
   if (out.type !== 'customer') out.account = null; // channel hanya untuk customer
+  for (const f of ['latitude', 'longitude']) { // titik peta opsional
+    const n = parseFloat(body[f]);
+    out[f] = body[f] === '' || body[f] == null || isNaN(n) ? null : n;
+  }
   return out;
 };
 

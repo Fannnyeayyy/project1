@@ -114,6 +114,7 @@ export default function LocationSection({ onToast = () => {} }) {
                   <td className="px-6 py-3 text-sm" style={{ color: "#475569" }}>
                     <span className="inline-flex gap-1.5"><MapPin size={14} className="shrink-0 mt-0.5" style={{ color: "#94a3b8" }} />
                       <span>{r.address}{r.city && <strong className="font-semibold">, {r.city}</strong>}</span></span>
+                    {r.latitude == null && <span className="block text-[11px] mt-0.5 ml-5" style={{ color: "#d97706" }}>No map point — not shown on Live Map</span>}
                   </td>
                   <td className="px-6 py-3 text-sm" style={{ color: "#475569" }}>
                     {r.pic || "—"}

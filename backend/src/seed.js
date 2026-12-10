@@ -24,8 +24,8 @@ const User = require('./models/user.model');
 const { Brand, SubBrand, Product, ProductPrice } = require('./models/master-table.model');
 const { LeadtimeDelivery, ServiceLevelPerformance, StockDistributor, Forecast } = require('./models/detail.model');
 const { Location } = require('./models/tracking.model');
-const { DeliveryNote, DeliveryStop, DeliveryLog } = require('./models/deliveryNote.model');
-const { TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS } = require('./utils/tracking.util');
+const { DeliveryNote, DeliveryStop, DeliveryLog, TruckPosition } = require('./models/deliveryNote.model');
+const { TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS, POSITION_EVERY_MIN } = require('./utils/tracking.util');
 const { Vehicle } = require('./models/vehicle.model');
 const StockMovement = require('./models/stockMovement.model');
 
@@ -443,13 +443,15 @@ async function main() {
       if (!CUSTOMERS[acc].some(([n]) => n === name)) throw new Error(`Alamat toko ${name} belum ada di CUSTOMERS.${acc}`);
     }
   }
-  const COORD = { 'Gudang PT Tiga Mutiara Prima': [-7.6531, 110.6735] }; // nama lokasi → [lat, lng]
+  const COORD = { 'Pabrik Principal (Beiersdorf)': [-7.9666, 112.6326], 'Gudang PT Tiga Mutiara Prima': [-7.6531, 110.6735] }; // nama lokasi → [lat, lng]
+  for (const l of LOCATIONS) [l.latitude, l.longitude] = COORD[l.name];
+  const alongRoute = (a, b, f) => ({ latitude: +(a[0] + (b[0] - a[0]) * f + (rand() - 0.5) * 0.01).toFixed(6), longitude: +(a[1] + (b[1] - a[1]) * f + (rand() - 0.5) * 0.01).toFixed(6) });
   const gpsNear = (name) => { const [la, lo] = COORD[name] || KEC.Ceper; return { latitude: +(la + (rand() - 0.5) * 0.004).toFixed(6), longitude: +(lo + (rand() - 0.5) * 0.004).toFixed(6) }; };
   let phoneNo = 100;
   for (const [account, list] of Object.entries(CUSTOMERS)) {
     for (const [name, street, kec, pic] of list) {
       COORD[name] = KEC[kec];
-      LOCATIONS.push({ name, type: 'customer', account, address: `${street}, ${kec}`, city: 'Klaten', pic, phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
+      LOCATIONS.push({ name, type: 'customer', account, address: `${street}, ${kec}`, city: 'Klaten', pic, latitude: KEC[kec][0], longitude: KEC[kec][1], phone: `0812-5550-${String(++phoneNo).padStart(4, '0')}` });
     }
   }
   const locs = await Location.bulkCreate(LOCATIONS);
@@ -839,7 +841,7 @@ async function main() {
           note: `${warehouse.name}: ETA ${stop.eta} terlewat · driver wajib isi alasan · batal otomatis ${iso(note._cutoff)}`, ...sys });
         const tReason = clampNow(atHour(addDays(note._eta, 1), 8), 20);
         addLog(note, tReason, { event: 'lateReason', step: 5, stopId: stop.id, label: 'Delay Explained', note: `${warehouse.name} (ETA ${stop.eta}): ${reason}`,
-          latitude: -7.2 + rand() * 0.3, longitude: 111.5 + rand() * 0.5, accuracy: between(10, 30), ...by(d) });
+          ...alongRoute(COORD[factory.name], COORD[warehouse.name], 0.35 + rand() * 0.5), accuracy: between(10, 30), ...by(d) });
         // force majeure: demo menunggu admin; sebagian riwayat disetujui (tidak dihitung KPI)
         if (note._fm === 'requested') {
           note.fmStatus = 'requested'; note.fmReason = reason;
@@ -1034,6 +1036,48 @@ async function main() {
   await DeliveryNote.bulkCreate(keepNotes.map(clean));
   await DeliveryStop.bulkCreate(keepNotes.flatMap((n) => n._stops.filter((s) => n._items.some((it) => it.stopId === s.id))).map(clean));
   await DeliveryLog.bulkCreate(sjLogs.filter((l) => keepNotes.some((n) => n.id === l.deliveryNoteId)));
+
+  // Live Map: jejak GPS truk yang sedang di jalan — HP driver mengirim lokasi tiap POSITION_EVERY_MIN menit.
+  // Truk bergerak garis lurus asal → tujuan (Sell In ±45 km/jam, dalam kota ±22 km/jam), berhenti sebelum sampai.
+  // Delayed tertahan di tengah jalan · force majeure demo: HP mati 3 jam lalu (lokasi terakhir, bukan live)
+  const positions = [];
+  {
+    const at = (id) => COORD[locs.find((x) => x.id === id)?.name];
+    const km = (a, b) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 110);
+    const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    const H_MS = 3600000;
+    for (const n of keepNotes) {
+      const moving = n.status === 'Returning' || ((n.status === 'On Process' || n.status === 'Delayed') && n.trackingStep === 5);
+      if (!moving) continue;
+      const logs = sjLogs.filter((l) => l.deliveryNoteId === n.id).sort((a, b) => a.createdAt - b.createdAt);
+      let from, to, t0, cap;
+      if (n.status === 'Returning') {
+        const lost = n._stops.find((st) => st.status === 'cancelled') || n._stops[0];
+        from = lerp(at(n.originId), at(lost.destinationId), 0.6); to = at(n.originId); cap = 0.9;
+        t0 = [...logs].reverse().find((l) => l.event === 'cancel')?.createdAt;
+      } else {
+        const done = n._stops.filter((st) => st.status === 'done');
+        const next = n._stops.find((st) => st.status === 'pending');
+        if (!next) continue;
+        from = done.length ? at(done[done.length - 1].destinationId) : at(n.originId); to = at(next.destinationId);
+        cap = n.status === 'Delayed' ? 0.7 : 0.92;
+        t0 = [...logs].reverse().find((l) => l.event === 'step')?.createdAt;
+      }
+      if (!from || !to) continue;
+      t0 = t0 || new Date(NOW.getTime() - 2 * H_MS);
+      const dist = Math.max(1, km(from, to));
+      const speed = dist > 60 ? 45 : 22;
+      const end = new Date(NOW.getTime() - (n.fmStatus === 'requested' ? 3 * H_MS : between(1, POSITION_EVERY_MIN - 1) * 60000));
+      const start = Math.max(t0.getTime(), end.getTime() - 12 * H_MS);
+      for (let t = start; t <= end.getTime(); t += POSITION_EVERY_MIN * 60000) {
+        const f = Math.min(cap, (speed * (t - t0.getTime())) / H_MS / dist);
+        const [la, lo] = lerp(from, to, f);
+        const wig = Math.sin(f * Math.PI * 5) * 0.004;
+        positions.push({ deliveryNoteId: n.id, latitude: +(la + wig + (rand() - 0.5) * 0.001).toFixed(6), longitude: +(lo - wig + (rand() - 0.5) * 0.001).toFixed(6), accuracy: between(8, 30), recordedAt: new Date(t) });
+      }
+    }
+    await TruckPosition.bulkCreate(positions);
+  }
   const inNotes = keepNotes.filter((n) => n.direction === 'inbound');
   const cnt = (list) => list.reduce((c, x) => ({ ...c, [x.status]: (c[x.status] || 0) + 1 }), {});
   const avgSku = (ltRows.filter((r) => r.direction === 'inbound').length / inNotes.length).toFixed(1);
@@ -1041,7 +1085,7 @@ async function main() {
   {
     const used = keepNotes.filter((n) => n.vehicleId);
     const fill = used.reduce((a, n) => a + Math.min(1, n._items.reduce((x, it) => x + it.qtyOrder, 0) / FLEET[n.vehicleId - 1].capacity), 0) / (used.length || 1);
-    console.log(`      Trucks: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}%`);
+    console.log(`      Trucks: ${FLEET.length} truk (${FLEET.map((v) => v.type).filter((t, i, a) => a.indexOf(t) === i).join(', ')}) · ${used.length} SJ memakai truk · rata-rata terisi ${(fill * 100).toFixed(0)}% · Live Map: ${positions.length} titik GPS`);
   }
   console.log(`      Sell Out ber-SJ: ${keepNotes.length - inNotes.length} · ${locs.length} lokasi · ${drivers.length} driver · item Leadtime Sell In ${ltRows.filter((r) => r.direction === 'inbound').length}`);
   void userIdByName;

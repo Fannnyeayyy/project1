@@ -1,6 +1,7 @@
 /**
  * tracking.routes.js — halaman Order Tracking: SURAT JALAN (admin kelola, staff lihat)
  *   GET  /api/tracking                    → daftar SJ (filter: direction, status, driverId, from=YYYY-MM-DD)
+ *   GET  /api/tracking/live               → Live Map: SJ aktif + posisi terakhir truk + jejak GPS + lokasi yang punya titik peta
  *   GET  /api/tracking/drivers            → akun driver + SJ yang sedang dipegang (busy)
  *   GET  /api/tracking/stock/:productId   → stok gudang: tersedia, sudah dipesan SJ lain, bebas
  *   GET  /api/tracking/kpi/drivers        → KPI driver (from, to = YYYY-MM-DD, tanggal SJ selesai)
@@ -21,6 +22,10 @@ const fail = (res, e) => res.status(e.code || 500).json({ success: false, messag
 
 router.get('/', async (req, res) => {
   try { res.json({ success: true, data: await sj.list(req.query) }); } catch (e) { fail(res, e); }
+});
+
+router.get('/live', async (req, res) => {
+  try { res.json({ success: true, data: await sj.liveMap() }); } catch (e) { fail(res, e); }
 });
 
 router.get('/drivers', async (req, res) => {

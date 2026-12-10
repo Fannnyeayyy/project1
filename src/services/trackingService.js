@@ -34,6 +34,7 @@ export const assignDriver      = (id, d) => call(async () => (await api.put(`/tr
 export const cancelShipment    = (id, note) => call(async () => (await api.post(`/tracking/${id}/cancel`, { note })).data);
 export const getStockInfo      = (productId) => call(async () => (await api.get(`/tracking/stock/${productId}`)).data);
 export const decideFM          = (id, approve, note) => call(async () => (await api.post(`/tracking/${id}/fm`, { approve, note })).data); // force majeure
+export const getLiveMap        = () => call(async () => (await api.get("/tracking/live")).data);              // Live Map: posisi truk aktif
 export const getDriverKpi      = (params) => call(async () => (await api.get("/tracking/kpi/drivers", { params })).data);     // { from, to }
 
 // ── SURAT JALAN: DRIVER ─────────────────────────────────────────────────────
@@ -43,4 +44,5 @@ export const reportIssue  = (id, body) => call(async () => (await api.post(`/dri
 export const explainDelay = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/late`, body)).data);  // { note, photos } — wajib kalau lewat ETA
 export const returnSJ     = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/returned`, body)).data); // batal otomatis: barang sudah kembali
 export const requestFM    = (id, body) => call(async () => (await api.post(`/driver/sj/${id}/fm`, body)).data);    // { note, photos }
+export const sendPosition = (id, gps) => call(async () => (await api.post(`/driver/sj/${id}/position`, gps)).data); // tiap 10 menit selama On the Way
 export const getMyKpi     = (days = 90) => call(async () => (await api.get("/driver/kpi", { params: { days } })).data);

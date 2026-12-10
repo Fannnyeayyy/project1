@@ -1,131 +1,90 @@
 /**
- * OrderTrackingCard.jsx — kartu "Leadtime & Order Tracking" di Dashboard (1 kartu, ringkas).
- *   Kiri        : SEMUA surat jalan yang masih On Process / Delayed (LIVE), bisa di-scroll & difilter:
- *                 On the road (sudah diterima driver) / Not started (belum diterima). Yang bermasalah di atas. Klik → detail SJ.
+ * OrderTrackingCard.jsx — kartu "Leadtime & Order Tracking" di Dashboard.
+ *   Kiri        : LIVE MAP — posisi semua truk yang SJ-nya masih aktif (HP driver kirim GPS tiap 10 menit),
+ *                 filter: All / On the road / Need attention / Not started. Klik truk → info + tombol detail SJ.
  *   Kanan atas  : status pesanan Leadtime — On Process / Delivered / Delayed (ikut filter Tahun/Bulan Dashboard)
- *   Kanan bawah : Fulfillment surat jalan yang selesai di periode itu (qty diterima ÷ qty SJ) + tepat waktu
- * Surat jalan refresh otomatis tiap 60 detik.
+ *   Kanan bawah : daftar truk aktif (ikut filter peta), yang bermasalah di atas. Klik → peta terbang ke truk itu.
+ * Data peta refresh otomatis tiap 30 detik.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Truck, ChevronRight, AlertTriangle, CheckCircle2, MapPin, ShieldAlert } from "lucide-react";
-import { getShipments, getDriverKpi } from "../../services/trackingService";
-import { DIRECTION, STEPS, LAST_STEP, currentStop, etaWarning, isActiveSJ, fmtDayShort, fmtRp, fmtPctFloor, todayIso, addDaysIso, FM_STATUS } from "../../constants/tracking";
+import { Truck, ChevronRight, AlertTriangle, CheckCircle2, MapPin, ShieldAlert, Store } from "lucide-react";
+import { DIRECTION, STEPS, LAST_STEP, currentStop, fmtDayShort, FM_STATUS } from "../../constants/tracking";
 import { ACCOUNT_PATH } from "../../constants/accounts";
+import LiveMap, { LiveLegend } from "../tracking/LiveMap";
+import { useLiveMap, LIVE_FILTERS, truckState, positionText } from "../../utils/liveMap";
 
-const LIST_FILTERS = [
-  { key: "all", label: "All" },
-  { key: "road", label: "On the road" },
-  { key: "waiting", label: "Not started" },
-];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const periodText = (p) => (!p ? "All time" : p.length === 4 ? p : `${MONTHS[parseInt(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}`);
-// "2026-11" → 1–30 Nov · "2026" → 1 Jan–31 Des · "" → semua
-const periodRange = (p) => {
-  if (!p) return {};
-  if (p.length === 4) return { from: `${p}-01-01`, to: `${p}-12-31` };
-  const [y, m] = p.split("-").map(Number);
-  return { from: `${p}-01`, to: `${p}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}` };
-};
-const toneOnTime = (v) => (v == null ? "#94a3b8" : v >= 90 ? "#059669" : v >= 75 ? "#d97706" : "#dc2626");
 
 const LT_STATUS = [
   { status: "On Process", color: "#d97706", bg: "#fef3c7", icon: Truck },
   { status: "Delivered",  color: "#059669", bg: "#d1fae5", icon: CheckCircle2 },
   { status: "Delayed",    color: "#dc2626", bg: "#fee2e2", icon: AlertTriangle },
 ];
+const MAP_HEIGHT = 460;
 
-function TruckRow({ n, onOpen }) {
+// Urutan daftar: perlu perhatian → di jalan → di toko → belum berangkat
+const RANK = { late: 0, returning: 0, road: 1, stop: 2, waiting: 3 };
+
+export function TruckRow({ n, selected, onSelect, onOpen }) {
+  const st = truckState(n);
   const stop = currentStop(n) || (n.stops || []).find((s) => s.status === "cancelled");
-  const warn = etaWarning(n) || n.status === "Delayed" || n.status === "Returning";
   const fm = FM_STATUS[n.fmStatus];
   const dir = DIRECTION[n.direction];
-  const waiting = n.trackingStep === 1;
-  const color = warn ? "#ef4444" : waiting ? "#a78bfa" : "#2563eb";
+  const alert = st.key === "late" || st.key === "returning" || n.position?.stale;
   return (
-    <button onClick={() => onOpen(n.id)} className="w-full rounded-xl p-3 text-left flex flex-col gap-2 transition-all hover:shadow-sm"
-      style={{ border: `1px solid ${warn ? "#fecaca" : "#e2e8f0"}`, background: warn ? "#fffafa" : "white" }}>
+    <div role="button" tabIndex={0} onClick={() => onSelect(n.id)} onKeyDown={(e) => e.key === "Enter" && onSelect(n.id)}
+      className="w-full rounded-xl p-3 text-left flex flex-col gap-1.5 cursor-pointer transition-all hover:shadow-sm"
+      style={{ border: `1px solid ${selected ? st.color : alert ? "#fecaca" : "#e2e8f0"}`, background: selected ? "#f8fafc" : alert ? "#fffafa" : "white",
+        boxShadow: selected ? `0 0 0 3px ${st.color}22` : undefined }}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: st.color }} />
           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0" style={{ background: dir?.bg, color: dir?.color }}>{dir?.arrow} {dir?.label}</span>
-          <span className="text-sm font-semibold whitespace-nowrap" style={{ color: "#1e293b" }}>{n.sjNo}</span>
+          <span className="text-sm font-semibold truncate" style={{ color: "#1e293b" }}>{n.sjNo}</span>
         </div>
-        {n.status === "Returning"
-          ? <span className="text-xs font-bold whitespace-nowrap" style={{ color: "#be185d" }}>Returning</span>
-          : <span className="text-xs font-bold whitespace-nowrap" style={{ color: warn ? "#dc2626" : "#475569" }}>ETA {fmtDayShort(stop?.eta)}</span>}
+        <button onClick={(e) => { e.stopPropagation(); onOpen(n.id); }} className="inline-flex items-center gap-0.5 text-[11px] font-semibold shrink-0" style={{ color: "#2563eb" }}>
+          Detail <ChevronRight size={13} />
+        </button>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs" style={{ color: "#64748b" }}>
-        <span className="flex items-center gap-1 min-w-0"><MapPin size={11} className="shrink-0" /><span className="truncate">{stop?.destination?.name || "—"}</span></span>
+        <span className="flex items-center gap-1 min-w-0">
+          <MapPin size={11} className="shrink-0" />
+          <span className="truncate">{n.status === "Returning" ? `Back to ${n.target?.name || "origin"}` : stop?.destination?.name || "—"}</span>
+        </span>
         {n.driver
-          ? <span className="whitespace-nowrap">{n.driver.username} · {n.vehicle?.type ? `${n.vehicle.type} ` : ""}{n.vehiclePlate}</span>
+          ? <span className="whitespace-nowrap">{n.driver.username} · {n.vehicle?.type || ""}</span>
           : <span className="whitespace-nowrap font-semibold" style={{ color: "#7c3aed" }}>Needs a driver</span>}
       </div>
       <div className="flex items-center gap-2">
         <div className="flex gap-0.5 flex-1">
-          {STEPS.map((s) => <div key={s.no} className="h-1.5 flex-1 rounded-full" style={{ background: s.no <= n.trackingStep ? color : "#e2e8f0" }} />)}
+          {STEPS.map((s) => <div key={s.no} className="h-1.5 flex-1 rounded-full" style={{ background: s.no <= n.trackingStep ? st.color : "#e2e8f0" }} />)}
         </div>
-        <span className="text-[10px] font-semibold whitespace-nowrap" style={{ color: fm ? fm.color : warn ? "#dc2626" : "#64748b" }}>
-          {fm ? fm.short : waiting ? (n.driver ? "Not accepted yet" : "Not started") : `${n.trackingStep}/${LAST_STEP} ${STEPS[n.trackingStep - 1]?.short}`}
+        <span className="text-[10px] font-semibold whitespace-nowrap" style={{ color: fm ? fm.color : st.key === "late" ? "#dc2626" : "#64748b" }}>
+          {fm ? fm.short : n.status === "Returning" ? "RETURNING" : `${n.trackingStep}/${LAST_STEP} ${STEPS[n.trackingStep - 1]?.short}`}
+          {stop?.eta && n.status !== "Returning" ? ` · ETA ${fmtDayShort(stop.eta)}` : ""}
         </span>
       </div>
-    </button>
+      <p className="text-[11px]" style={{ color: n.position?.stale ? "#dc2626" : "#94a3b8" }}>{positionText(n)}</p>
+    </div>
   );
 }
 
 export default function OrderTrackingCard({ leadtimes = [], periodPrefix = "" }) {
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [kpi, setKpi] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [listFilter, setListFilter] = useState("all");
+  const { notes, locations, loading } = useLiveMap();
+  const [filter, setFilter] = useState("all");
+  const [selectedId, setSelectedId] = useState(null);
+  const [allPlaces, setAllPlaces] = useState(false);
 
-  // Surat jalan live (refresh 60 detik)
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      const res = await getShipments({ from: addDaysIso(todayIso(), -45) });
-      if (!alive) return;
-      if (res.success) setRows(res.data);
-      setLoading(false);
-    };
-    load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 60000);
-    return () => { alive = false; clearInterval(timer); };
-  }, []);
-
-  // Fulfillment & tepat waktu: SJ yang selesai di periode filter
-  useEffect(() => {
-    let alive = true;
-    getDriverKpi(periodRange(periodPrefix)).then((r) => { if (alive && r.success) setKpi(r.data); });
-    return () => { alive = false; };
-  }, [periodPrefix]);
-
-  // Semua SJ yang belum selesai: bermasalah dulu, lalu yang sudah jalan, lalu yang belum mulai; masing-masing urut ETA
-  const active = useMemo(() => {
-    const problem = (n) => Number(etaWarning(n) || n.status === "Delayed" || n.status === "Returning");
-    return rows.filter(isActiveSJ).sort((a, b) => problem(b) - problem(a)
-      || Number(b.trackingStep >= 2) - Number(a.trackingStep >= 2)
-      || (currentStop(a)?.eta || "").localeCompare(currentStop(b)?.eta || ""));
-  }, [rows]);
-  const count = {
-    all: active.length,
-    road: active.filter((n) => n.trackingStep >= 2).length,
-    waiting: active.filter((n) => n.trackingStep === 1).length,
-    problem: active.filter((n) => etaWarning(n) || n.status === "Delayed").length,
-  };
-  const shown = active.filter((n) => listFilter === "all" || (listFilter === "road" ? n.trackingStep >= 2 : n.trackingStep === 1));
-  const fmPending = rows.filter((n) => n.fmStatus === "requested").length;
-
-  const ful = useMemo(() => {
-    const sum = (k) => kpi.reduce((a, r) => a + (r[k] || 0), 0);
-    const ordered = sum("ordered"); const received = sum("received");
-    const onTime = sum("onTime"); const late = sum("late");
-    return {
-      trips: sum("trips"), ordered, received, short: sum("short"), damaged: sum("damaged"), penalty: sum("penalty"),
-      pct: ordered ? (received / ordered) * 100 : null,
-      onTimePct: onTime + late ? (onTime / (onTime + late)) * 100 : null,
-    };
-  }, [kpi]);
+  const sorted = useMemo(() => [...notes].sort((a, b) => RANK[truckState(a).key] - RANK[truckState(b).key]
+    || Number(!!b.position?.stale) - Number(!!a.position?.stale)
+    || (currentStop(a)?.eta || "").localeCompare(currentStop(b)?.eta || "")), [notes]);
+  const count = Object.fromEntries(LIVE_FILTERS.map((f) => [f.key, notes.filter(f.test).length]));
+  const test = LIVE_FILTERS.find((f) => f.key === filter)?.test || (() => true);
+  const shown = sorted.filter(test);
+  const fmPending = notes.filter((n) => n.fmStatus === "requested").length;
 
   const openSJ = (id) => navigate("/order-tracking", { state: { openId: id } });
   const openLeadtime = () => navigate(ACCOUNT_PATH.indomaret, { state: { tab: "leadtime" } });
@@ -149,73 +108,66 @@ export default function OrderTrackingCard({ leadtimes = [], periodPrefix = "" })
       </div>
 
       <div className="p-5 grid grid-cols-5 gap-5">
-        {/* Kiri: semua SJ yang masih On Process (scroll) */}
-        <div className="col-span-2 flex flex-col gap-3 min-h-[320px]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>On process · live</span>
-            <span className="text-[11px]" style={{ color: "#94a3b8" }}>
-              {loading ? "" : <><strong style={{ color: "#1e293b" }}>{count.all}</strong> surat jalan{count.problem ? <> · <strong style={{ color: "#dc2626" }}>{count.problem}</strong> need attention</> : ""}</>}
-            </span>
-          </div>
-          <div className="flex gap-1.5">
-            {LIST_FILTERS.map((f) => (
-              <button key={f.key} onClick={() => setListFilter(f.key)} className="text-[11px] font-semibold px-2.5 py-1 rounded-full"
-                style={listFilter === f.key ? { background: "#2563eb", color: "white" } : { background: "#f1f5f9", color: "#475569" }}>
-                {f.label} <span style={{ opacity: 0.75 }}>{loading ? "" : count[f.key]}</span>
+        {/* Kiri: Live Map */}
+        <div className="col-span-3 flex flex-col gap-2">
+          <div className="relative">
+            <LiveMap notes={shown} locations={locations} selectedId={selectedId} onSelect={setSelectedId} onOpen={openSJ}
+              height={MAP_HEIGHT} showAllPlaces={allPlaces} />
+            <div className="absolute top-3 left-14 right-3 z-10 flex items-start justify-between gap-2 pointer-events-none">
+              <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto rounded-xl bg-white/95 p-1.5" style={{ boxShadow: "0 1px 4px rgba(15,23,42,.18)" }}>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-1 rounded-lg" style={{ background: "#fee2e2", color: "#dc2626" }}>
+                  <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#dc2626" }} /> LIVE
+                </span>
+                {LIVE_FILTERS.map((f) => (
+                  <button key={f.key} onClick={() => { setFilter(f.key); setSelectedId(null); }} className="text-[11px] font-semibold px-2.5 py-1 rounded-lg"
+                    style={filter === f.key ? { background: "#2563eb", color: "white" } : { background: "#f1f5f9", color: "#475569" }}>
+                    {f.label} <span style={{ opacity: 0.75 }}>{loading ? "" : count[f.key]}</span>
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => setAllPlaces((v) => !v)} className="pointer-events-auto inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-2 rounded-xl"
+                style={{ background: allPlaces ? "#0f172a" : "rgba(255,255,255,.95)", color: allPlaces ? "white" : "#475569", boxShadow: "0 1px 4px rgba(15,23,42,.18)" }}>
+                <Store size={13} /> All stores
               </button>
-            ))}
+            </div>
           </div>
-          {/* Tinggi daftar mengikuti kolom kanan; isinya di-scroll */}
-          <div className="relative flex-1">
-            <div className="absolute inset-0 overflow-y-auto flex flex-col gap-2.5 pr-1">
+          <LiveLegend />
+        </div>
+
+        {/* Kanan: status leadtime + daftar truk */}
+        <div className="col-span-2 flex flex-col gap-4" style={{ height: MAP_HEIGHT + 26 }}>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>{periodText(periodPrefix)}</span>
+              <button onClick={openLeadtime} className="text-[11px] font-semibold" style={{ color: "#2563eb" }}>Open Leadtime →</button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {LT_STATUS.map(({ status, color, bg, icon }) => {
+                const Icon = icon;
+                return (
+                  <button key={status} onClick={openLeadtime} className="rounded-xl p-3 flex flex-col gap-0.5 text-left" style={{ background: bg }}>
+                    <Icon size={15} style={{ color }} />
+                    <span className="text-2xl font-bold leading-none mt-1" style={{ color }}>{leadtimes.filter((r) => r.status === status).length}</span>
+                    <span className="text-xs font-semibold" style={{ color }}>{status}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>
+              Trucks · {LIVE_FILTERS.find((f) => f.key === filter)?.label}
+            </span>
+            <span className="text-[11px]" style={{ color: "#94a3b8" }}>{loading ? "" : `${shown.length} surat jalan`}</span>
+          </div>
+          <div className="relative flex-1 min-h-0">
+            <div className="absolute inset-0 overflow-y-auto flex flex-col gap-2 pr-1">
               {loading && <p className="py-8 text-center text-xs" style={{ color: "#94a3b8" }}>Loading...</p>}
               {!loading && shown.length === 0 && (
                 <div className="rounded-xl py-8 text-center text-xs" style={{ border: "1px dashed #e2e8f0", color: "#94a3b8" }}>Nothing here right now</div>
               )}
-              {shown.map((n) => <TruckRow key={n.id} n={n} onOpen={openSJ} />)}
-            </div>
-          </div>
-        </div>
-
-        {/* Kanan: status leadtime + fulfillment */}
-        <div className="col-span-3 flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>{periodText(periodPrefix)}</span>
-            <button onClick={openLeadtime} className="text-[11px] font-semibold" style={{ color: "#2563eb" }}>Open Leadtime →</button>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            {LT_STATUS.map(({ status, color, bg, icon }) => {
-              const Icon = icon;
-              const count = leadtimes.filter((r) => r.status === status).length;
-              return (
-                <button key={status} onClick={openLeadtime} className="rounded-xl p-4 flex flex-col gap-1 text-left" style={{ background: bg }}>
-                  <Icon size={16} style={{ color }} />
-                  <span className="text-2xl font-bold leading-none mt-1" style={{ color }}>{count}</span>
-                  <span className="text-xs font-semibold" style={{ color }}>{status}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="rounded-xl p-4 flex-1 flex flex-col gap-3" style={{ background: "#f8fafc" }}>
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: "#64748b" }}>Fulfillment</p>
-                <p className="text-3xl font-bold leading-tight" style={{ color: ful.pct != null && ful.pct < 100 ? "#c2410c" : "#059669" }}>{fmtPctFloor(ful.pct)}</p>
-              </div>
-              <p className="text-xs text-right" style={{ color: "#64748b" }}>
-                <strong style={{ color: "#1e293b" }}>{ful.received.toLocaleString("id-ID")}</strong> of {ful.ordered.toLocaleString("id-ID")} cartons received
-                <span className="block" style={{ color: "#94a3b8" }}>{ful.trips} surat jalan completed</span>
-              </p>
-            </div>
-            <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "#e2e8f0" }}>
-              <div className="h-full rounded-full" style={{ width: `${ful.pct ?? 0}%`, background: ful.pct != null && ful.pct < 100 ? "#f97316" : "#10b981" }} />
-            </div>
-            <div className="grid grid-cols-4 gap-2 text-xs">
-              <div><p style={{ color: "#94a3b8" }}>Short</p><p className="font-bold" style={{ color: ful.short ? "#d97706" : "#1e293b" }}>{ful.short}</p></div>
-              <div><p style={{ color: "#94a3b8" }}>Damaged</p><p className="font-bold" style={{ color: ful.damaged ? "#dc2626" : "#1e293b" }}>{ful.damaged}</p></div>
-              <div><p style={{ color: "#94a3b8" }}>On time</p><p className="font-bold" style={{ color: toneOnTime(ful.onTimePct) }}>{fmtPctFloor(ful.onTimePct)}</p></div>
-              <div><p style={{ color: "#94a3b8" }}>Penalty</p><p className="font-bold" style={{ color: ful.penalty ? "#dc2626" : "#1e293b" }}>{ful.penalty ? fmtRp(ful.penalty) : "—"}</p></div>
+              {shown.map((n) => <TruckRow key={n.id} n={n} selected={n.id === selectedId} onSelect={setSelectedId} onOpen={openSJ} />)}
             </div>
           </div>
         </div>

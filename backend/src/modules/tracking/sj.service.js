@@ -14,6 +14,7 @@
  *                                   belum berangkat → Cancelled · sudah di jalan → Returning (barang dibawa balik)
  *   explainDelay / returnSJ   : driver mengisi alasan telat / konfirmasi barang sudah kembali (stok Sell Out masuk lagi)
  *   requestFM / decideFM      : force majeure — driver mengajukan, admin menyetujui / menolak (disetujui = tidak dihitung KPI)
+ *   recordPosition / liveMap  : HP driver kirim GPS tiap 10 menit selama On the Way → peta Live (posisi terakhir + jejak)
  *   driverKpi                 : KPI driver — tepat waktu, pemenuhan, kurang/rusak, denda
  *   applyServiceLevel         : SJ Sell Out selesai → Service Level bulan itu (kurang + rusak = lose sales)
  *
@@ -25,11 +26,12 @@ const User = require('../../models/user.model');
 const { LeadtimeDelivery, ServiceLevelPerformance } = require('../../models/detail.model');
 const { Brand, SubBrand, Product } = require('../../models/master-table.model');
 const { Location } = require('../../models/tracking.model');
-const { DeliveryNote, DeliveryStop, DeliveryLog } = require('../../models/deliveryNote.model');
+const { DeliveryNote, DeliveryStop, DeliveryLog, TruckPosition } = require('../../models/deliveryNote.model');
 const repo = require('../detail/detail.repository');
 const { getPriceForDate } = require('../../utils/productPrice.util');
 const {
   stepLabel, LAST_STEP, TRUCK_CAPACITY, ACTIVE_SJ_STATUS, RUNNING_SJ_STATUS, ETA_DAYS, CANCEL_AFTER_DAYS,
+  POSITION_EVERY_MIN, STALE_AFTER_MIN,
 } = require('../../utils/tracking.util');
 const { Vehicle } = require('../../models/vehicle.model');
 const { savePhotos } = require('../../utils/upload.util');
@@ -758,6 +760,79 @@ const driverKpi = async ({ from, to, driverId } = {}) => {
 
 // SJ milik driver: active = belum selesai (termasuk yang menunggu diterima), history = selesai / batal
 // History dibatasi 30 SJ terakhir: ambil id-nya dulu, baru data lengkapnya (jauh lebih ringan daripada ambil semua lalu dipotong)
+// ══════════════════════ LIVE MAP ══════════════════════
+// Truk "bergerak" = sedang On the Way (tahap 5) atau Returning (batal otomatis, membawa barang balik).
+// Hanya saat bergerak HP driver mengirim lokasi; di asal / di toko posisinya = titik lokasi itu.
+const isMoving = (n) => n.status === 'Returning' || (RUNNING_SJ_STATUS.includes(n.status) && n.trackingStep === 5);
+const pointOf = (loc) => (loc && loc.latitude != null && loc.longitude != null ? { lat: Number(loc.latitude), lng: Number(loc.longitude) } : null);
+const LOC_ATTR = ['id', 'name', 'type', 'account', 'city', 'address', 'latitude', 'longitude'];
+
+const recordPosition = async (id, driver, gps = {}) => {
+  if (gps.latitude == null) throw new SJError('Lokasi GPS tidak valid');
+  const note = await DeliveryNote.findByPk(id, { attributes: ['id', 'driverId', 'status', 'trackingStep'] });
+  if (!note || note.driverId !== driver.id) throw new SJError('Surat jalan tidak ditemukan', 404);
+  if (!isMoving(note)) return { saved: false, reason: 'Lokasi hanya dikirim selama truk di jalan' };
+  const last = await TruckPosition.findOne({ where: { deliveryNoteId: note.id }, order: [['recordedAt', 'DESC']] });
+  if (last && Date.now() - new Date(last.recordedAt).getTime() < 60 * 1000) return { saved: false, reason: 'Baru saja dikirim' };
+  await TruckPosition.create({ deliveryNoteId: note.id, latitude: gps.latitude, longitude: gps.longitude, accuracy: gps.accuracy ?? null, recordedAt: new Date() });
+  return { saved: true, nextInMin: POSITION_EVERY_MIN };
+};
+
+const liveMap = async () => {
+  const notes = await DeliveryNote.findAll({
+    where: { status: { [Op.in]: ACTIVE_SJ_STATUS } },
+    attributes: ['id', 'sjNo', 'direction', 'status', 'trackingStep', 'fmStatus', 'departDate', 'vehiclePlate', 'originId', 'driverId', 'vehicleId'],
+    include: [
+      { model: Location, as: 'origin', attributes: LOC_ATTR, paranoid: false },
+      { model: User, as: 'driver', attributes: ['id', 'username'] },
+      { model: Vehicle, as: 'vehicle', attributes: ['id', 'type', 'plate'] },
+      { model: DeliveryStop, as: 'stops', attributes: ['id', 'seq', 'status', 'eta', 'arrivedAt', 'doneAt'],
+        include: [{ model: Location, as: 'destination', attributes: LOC_ATTR, paranoid: false }] },
+    ],
+    order: [['id', 'ASC'], [{ model: DeliveryStop, as: 'stops' }, 'seq', 'ASC']],
+  });
+  const ids = notes.map((n) => n.id);
+  const [positions, gpsLogs, locations] = await Promise.all([
+    ids.length ? TruckPosition.findAll({ where: { deliveryNoteId: { [Op.in]: ids } }, order: [['recordedAt', 'ASC']], raw: true }) : [],
+    ids.length ? DeliveryLog.findAll({ where: { deliveryNoteId: { [Op.in]: ids }, latitude: { [Op.ne]: null } }, attributes: ['deliveryNoteId', 'latitude', 'longitude', 'createdAt'], raw: true }) : [],
+    Location.findAll({ where: { latitude: { [Op.ne]: null } }, attributes: LOC_ATTR, order: [['type', 'ASC'], ['name', 'ASC']] }),
+  ]);
+  const now = Date.now();
+  const data = notes.map((n) => {
+    const trail = [
+      ...positions.filter((p) => p.deliveryNoteId === n.id).map((p) => ({ lat: Number(p.latitude), lng: Number(p.longitude), at: p.recordedAt })),
+      ...gpsLogs.filter((l) => l.deliveryNoteId === n.id).map((l) => ({ lat: Number(l.latitude), lng: Number(l.longitude), at: l.createdAt })),
+    ].sort((a, b) => new Date(a.at) - new Date(b.at));
+    const cur = currentStop(n);
+    const lastDone = [...n.stops].reverse().find((s) => s.status === 'done');
+    let position = null;
+    if (!isMoving(n) && n.trackingStep <= 4) position = { ...pointOf(n.origin), source: 'origin' };            // belum berangkat
+    else if (!isMoving(n) && cur?.status === 'arrived') position = { ...pointOf(cur.destination), source: 'stop' }; // sedang di toko
+    else if (trail.length) { const p = trail[trail.length - 1]; position = { lat: p.lat, lng: p.lng, at: new Date(p.at).toISOString(), source: 'gps' }; }
+    else position = { ...pointOf(lastDone?.destination || n.origin), source: 'estimate' };                    // belum ada kiriman GPS
+    if (position.lat == null) position = null;
+    else if (position.at) {
+      position.ageMin = Math.max(0, Math.round((now - new Date(position.at).getTime()) / 60000));
+      position.stale = isMoving(n) && position.ageMin > STALE_AFTER_MIN;
+    }
+    const targetLoc = n.status === 'Returning' ? n.origin : cur?.destination;
+    return {
+      id: n.id, sjNo: n.sjNo, direction: n.direction, status: n.status, trackingStep: n.trackingStep, stepLabel: stepLabel(n.trackingStep),
+      fmStatus: n.fmStatus, departDate: n.departDate, moving: isMoving(n), late: !!lateStop(n),
+      driver: n.driver ? { id: n.driver.id, username: n.driver.username } : null,
+      vehicle: { type: n.vehicle?.type || null, plate: n.vehicle?.plate || n.vehiclePlate },
+      vehiclePlate: n.vehicle?.plate || n.vehiclePlate,
+      origin: n.origin ? { id: n.origin.id, name: n.origin.name, ...pointOf(n.origin) } : null,
+      stops: n.stops.map((s) => ({ id: s.id, seq: s.seq, status: s.status, eta: s.eta,
+        destination: s.destination ? { id: s.destination.id, name: s.destination.name, city: s.destination.city, ...pointOf(s.destination) } : null })),
+      target: targetLoc ? { name: targetLoc.name, ...pointOf(targetLoc) } : null,
+      position,
+      trail: trail.slice(-200).map((p) => [p.lat, p.lng]),
+    };
+  });
+  return { notes: data, locations, everyMin: POSITION_EVERY_MIN, staleAfterMin: STALE_AFTER_MIN };
+};
+
 const driverList = async (driverId, scope) => {
   const history = scope === 'history';
   const where = { driverId, status: { [Op.in]: history ? ['Delivered', 'Delivered - Short', 'Cancelled'] : ACTIVE_SJ_STATUS } }; // aktif termasuk Returning
@@ -774,6 +849,6 @@ const driverList = async (driverId, scope) => {
 module.exports = {
   SJError, getFull, list, driversWithLoad, heldSJOf, sellInCapacity, pickVehicle, nextSjNo, attachSellIn, detachItem, createSellOut, assignDriver, cancelSJ,
   advance, finishSJ, reportIssue, driverList, syncItems, requestFM, decideFM, driverKpi, applyServiceLevel,
-  explainDelay, returnSJ, sweepOverdue, autoCancel, needsDelayReason, cutoffOf,
+  explainDelay, returnSJ, sweepOverdue, autoCancel, needsDelayReason, cutoffOf, recordPosition, liveMap, isMoving,
   PENALTY_THRESHOLD, PENALTY_RATE,
 };

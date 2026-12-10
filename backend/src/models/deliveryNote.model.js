@@ -7,6 +7,7 @@
  *   Item SKU      : tetap memakai tabel leadtime_deliveries (1 baris = 1 SKU), ditautkan lewat deliveryNoteId & stopId.
  *                   Jadi tab Leadtime, Service Level, Dashboard, dan Kartu Stok yang menghitung per SKU tetap jalan.
  *   DeliveryLog   : riwayat SJ (timeline) + foto + GPS
+ *   TruckPosition : posisi GPS truk yang dikirim HP driver tiap 10 menit selama On the Way (Live Map)
  *
  * direction: 'inbound' = Sell In (Pabrik → Gudang) · 'outbound' = Sell Out (Gudang → Customer)
  */
@@ -68,6 +69,14 @@ const DeliveryLog = sequelize.define('delivery_log', {
   accuracy:       { type: DataTypes.INTEGER, allowNull: true },
 });
 
+const TruckPosition = sequelize.define('truck_position', {
+  deliveryNoteId: { type: DataTypes.INTEGER, allowNull: false },
+  latitude:       { type: DataTypes.DECIMAL(10, 7), allowNull: false },
+  longitude:      { type: DataTypes.DECIMAL(10, 7), allowNull: false },
+  accuracy:       { type: DataTypes.INTEGER, allowNull: true },  // meter
+  recordedAt:     { type: DataTypes.DATE, allowNull: false },
+}, { timestamps: false, indexes: [{ fields: ['deliveryNoteId', 'recordedAt'] }] });
+
 // constraints: false → tidak menambah foreign key ke tabel lama
 DeliveryNote.belongsTo(Location, { as: 'origin', foreignKey: 'originId', constraints: false });
 DeliveryNote.belongsTo(User, { as: 'driver', foreignKey: 'driverId', constraints: false });
@@ -80,4 +89,6 @@ DeliveryStop.hasMany(LeadtimeDelivery, { as: 'items', foreignKey: 'stopId', cons
 LeadtimeDelivery.belongsTo(DeliveryNote, { as: 'deliveryNote', foreignKey: 'deliveryNoteId', constraints: false });
 LeadtimeDelivery.belongsTo(DeliveryStop, { as: 'stop', foreignKey: 'stopId', constraints: false });
 
-module.exports = { DeliveryNote, DeliveryStop, DeliveryLog };
+DeliveryNote.hasMany(TruckPosition, { as: 'positions', foreignKey: 'deliveryNoteId', constraints: false });
+
+module.exports = { DeliveryNote, DeliveryStop, DeliveryLog, TruckPosition };

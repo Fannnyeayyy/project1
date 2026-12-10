@@ -18,6 +18,8 @@ const Location = sequelize.define('location', {
   city:    { type: DataTypes.STRING, allowNull: true },
   pic:     { type: DataTypes.STRING, allowNull: true },   // nama penanggung jawab di lokasi
   phone:   { type: DataTypes.STRING, allowNull: true },
+  latitude:  { type: DataTypes.DECIMAL(10, 7), allowNull: true }, // titik peta (Live Map)
+  longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
 }, { paranoid: true });
 
 const TrackingLog = sequelize.define('tracking_log', {

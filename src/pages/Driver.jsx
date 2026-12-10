@@ -16,16 +16,17 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   LogOut, Truck, RefreshCw, MapPin, Phone, Package, AlertTriangle, ArrowRight, CheckCircle2, X, Navigation,
-  ClipboardList, History as HistoryIcon, ClipboardCheck, Inbox, CalendarClock, ShieldAlert, Gauge, Undo2,
+  ClipboardList, History as HistoryIcon, ClipboardCheck, Inbox, CalendarClock, ShieldAlert, Gauge, Undo2, Radio,
 } from "lucide-react";
 import BrandMark from "../components/BrandMark";
 import StatusChip from "../components/detail/StatusChip";
 import Toast from "../components/Toast";
 import { clearSession } from "../utils/auth";
-import { getMySJ, advanceStep, reportIssue, explainDelay, returnSJ, requestFM, getMyKpi } from "../services/trackingService";
+import { getMySJ, advanceStep, reportIssue, explainDelay, returnSJ, requestFM, getMyKpi, sendPosition } from "../services/trackingService";
 import {
   LAST_STEP, STEPS, NEXT_ACTION, stepLabel, fullAddress, sjTotals, fmtPct, fmtRp, fmtDay, fmtDayShort,
   currentStop, isLateSJ, etaWarning, fmtPctFloor, FM_STATUS, lastLog, isRunningSJ, lateStopOf, needsDelayReason, cutoffOf,
+  isMovingSJ, POSITION_EVERY_MIN,
 } from "../constants/tracking";
 import { StepProgress, Timeline, DirectionTag } from "../components/tracking/TrackingTimeline";
 import PhotoPicker from "../components/tracking/PhotoPicker";
@@ -755,6 +756,24 @@ export default function Driver() {
     return () => clearInterval(timer);
   }, []);
 
+  // Live Map: selama truk di jalan (On the Way / Returning) HP mengirim lokasi ke admin tiap 10 menit.
+  // Hanya berjalan selama halaman ini terbuka (aplikasi web) — admin melihat "lokasi terakhir … lalu" kalau terputus.
+  const movingId = active.find(isMovingSJ)?.id || null;
+  const [share, setShare] = useState(null); // { ok, at }
+  useEffect(() => {
+    if (!movingId) return undefined;
+    let alive = true;
+    const send = async () => {
+      const g = await getGps(15000);
+      if (!alive) return;
+      const r = g ? await sendPosition(movingId, g) : { success: false };
+      if (alive) setShare({ ok: !!r.success, at: new Date() });
+    };
+    send();
+    const timer = setInterval(send, POSITION_EVERY_MIN * 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [movingId]);
+
   const done = (message) => {
     setStepSJ(null); setIssueSJ(null); setDelaySJ(null); setReturnTarget(null); setFmSJ(null);
     setToast({ message, type: "success" });
@@ -810,6 +829,19 @@ export default function Driver() {
             );
           })}
         </div>
+
+        {tab === "active" && movingId && (
+          <div className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs"
+            style={share && !share.ok ? { background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c" } : { background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1d4ed8" }}>
+            <Radio size={16} className={share?.ok ? "animate-pulse" : ""} />
+            <span className="flex-1">
+              {share && !share.ok
+                ? <>Can't read your GPS — turn on location for this browser. The admin sees your last known location.</>
+                : <>Your location is shared with the admin every {POSITION_EVERY_MIN} min while you're on the road. Keep this page open.</>}
+            </span>
+            {share?.ok && <span className="whitespace-nowrap font-semibold">sent {share.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>}
+          </div>
+        )}
 
         {tab === "active" && (
           <>

@@ -2,13 +2,15 @@
  * FormLocation.jsx
  * Tambah / edit lokasi untuk Order Tracking: Factory (pabrik), Warehouse (gudang distributor), Customer.
  * Customer wajib punya channel (Indomaret / Alfamart / Modern Trade / General Trade).
+ * Titik peta (opsional): klik di peta → latitude & longitude — dipakai Live Map.
  */
 import { useEffect, useState } from "react";
-import { X, AlertCircle } from "lucide-react";
+import { X, AlertCircle, MapPin } from "lucide-react";
 import { LOCATION_TYPES } from "../constants/tracking";
 import { CHANNELS } from "../constants/accounts";
+import PointPicker from "../components/tracking/PointPicker";
 
-const EMPTY = { name: "", type: "", account: "", address: "", city: "", pic: "", phone: "" };
+const EMPTY = { name: "", type: "", account: "", address: "", city: "", pic: "", phone: "", latitude: "", longitude: "" };
 
 const ic = (err) => ({
   border: `1px solid ${err ? "#ef4444" : "#e2e8f0"}`, borderRadius: 8, padding: "8px 12px",
@@ -26,6 +28,9 @@ const check = (f) => {
   if (!f.type) e.type = "Choose a type";
   if (f.type === "customer" && !f.account) e.account = "Choose the customer's channel";
   if (!f.address.trim()) e.address = "Address is required";
+  const la = String(f.latitude).trim(); const lo = String(f.longitude).trim();
+  if (!la !== !lo) e.latitude = "Fill both latitude and longitude, or leave both empty";
+  else if (la && (isNaN(parseFloat(la)) || Math.abs(parseFloat(la)) > 90 || isNaN(parseFloat(lo)) || Math.abs(parseFloat(lo)) > 180)) e.latitude = "Latitude −90…90 and longitude −180…180";
   return e;
 };
 
@@ -100,6 +105,19 @@ export default function FormLocation({ isOpen, onClose, onSubmit, editData }) {
           <div>
             <label style={ls}>City</label>
             <input value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Klaten" style={ic(false)} maxLength={100} />
+          </div>
+
+          <div>
+            <label style={ls}>Map point <span className="normal-case font-normal tracking-normal" style={{ color: "#94a3b8" }}>— click the map or drag the pin (used by Live Map)</span></label>
+            <PointPicker lat={form.latitude} lng={form.longitude} onChange={(la, lo) => { set("latitude", la); set("longitude", lo); }} />
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-2 mt-2">
+              <input value={form.latitude} onChange={(e) => set("latitude", e.target.value)} placeholder="Latitude, e.g. -7.676" style={ic(errors.latitude)} />
+              <input value={form.longitude} onChange={(e) => set("longitude", e.target.value)} placeholder="Longitude, e.g. 110.676" style={ic(errors.latitude)} />
+              <button type="button" onClick={() => { set("latitude", ""); set("longitude", ""); }} className="px-3 rounded-lg text-xs font-semibold"
+                style={{ background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" }}>Clear</button>
+            </div>
+            <Err msg={errors.latitude} />
+            {!form.latitude && <span className="flex items-center gap-1 mt-1 text-xs" style={{ color: "#94a3b8" }}><MapPin size={11} />Without a point this location won't appear on the Live Map</span>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

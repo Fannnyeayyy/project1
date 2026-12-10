@@ -38,6 +38,10 @@ export const DIRECTION = Object.fromEntries(DIRECTIONS.map((d) => [d.key, d]));
 export const TRACKING_STATUS = ["On Process", "Delayed", "Returning", "Delivered", "Delivered - Short", "Cancelled"];
 export const isActiveSJ = (n) => n?.status === "On Process" || n?.status === "Delayed" || n?.status === "Returning";
 export const isRunningSJ = (n) => n?.status === "On Process" || n?.status === "Delayed"; // masih menuju tujuan
+// Truk sedang bergerak (On the Way / Returning) → HP driver mengirim lokasi tiap POSITION_EVERY_MIN menit (Live Map)
+export const isMovingSJ = (n) => n?.status === "Returning" || (isRunningSJ(n) && n.trackingStep === 5);
+export const POSITION_EVERY_MIN = 10;
+export const STALE_AFTER_MIN = 25; // lebih lama dari ini tanpa kiriman → "lokasi terakhir … lalu"
 
 // Aturan waktu (sama dengan backend utils/tracking.util.js, hari kalender, Minggu dihitung):
 // pesanan hanya untuk hari ini · ETA = berangkat + 3 hari · lewat ETA → Delayed & driver wajib alasan

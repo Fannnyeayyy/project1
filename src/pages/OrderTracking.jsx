@@ -6,6 +6,7 @@
  *   - Staff : hanya lihat
  * Klik satu baris → panel detail: semua SKU per tujuan, % pemenuhan, kurang/rusak, denda, foto, riwayat,
  * dan keputusan force majeure (admin). ETA lewat / dimundurkan driver ditandai merah.
+ * Tab "Live Map": posisi truk dari GPS HP driver (tiap 10 menit selama di jalan) + daftar truk aktif.
  * Tab "Driver KPI": tepat waktu, pemenuhan, kurang/rusak, denda per driver.
  * Data refresh otomatis tiap 30 detik.
  */
@@ -13,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import {
   Plus, Search, RefreshCw, Truck, AlertTriangle, Clock, UserX, ChevronLeft, ChevronRight, ArrowRight, Download,
-  ShieldAlert, ClipboardList, Gauge,
+  ShieldAlert, ClipboardList, Gauge, Map as MapIcon,
 } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -22,6 +23,7 @@ import StatusChip from "../components/detail/StatusChip";
 import { DirectionTag } from "../components/tracking/TrackingTimeline";
 import ShipmentDetail from "../components/tracking/ShipmentDetail";
 import DriverKpi from "../components/tracking/DriverKpi";
+import LiveMapPanel from "../components/tracking/LiveMapPanel";
 import FormShipment from "../models/FormShipment";
 import { getShipments, getDrivers, createShipment } from "../services/trackingService";
 import {
@@ -101,7 +103,7 @@ export default function OrderTracking() {
   const [direction, setDirection] = useState("");
   const [status, setStatus] = useState("");
   // Dibuka dari Dashboard bisa membawa tab (view) / filter cepat (quick)
-  const [view, setView] = useState(location.state?.view || "sj"); // sj | kpi
+  const [view, setView] = useState(location.state?.view || "sj"); // sj | map | kpi
   const [quick, setQuick] = useState(location.state?.quick || ""); // active | delayed | late | fm | nodriver
   const [driverId, setDriverId] = useState("");
   const [search, setSearch] = useState("");
@@ -184,7 +186,7 @@ export default function OrderTracking() {
           </div>
 
           <div className="flex gap-1 p-1 rounded-xl bg-white self-start shrink-0" style={{ border: "1px solid #e2e8f0" }}>
-            {[{ key: "sj", label: "Surat Jalan", icon: ClipboardList }, { key: "kpi", label: "Driver KPI", icon: Gauge }].map(({ key, label, icon }) => {
+            {[{ key: "sj", label: "Surat Jalan", icon: ClipboardList }, { key: "map", label: "Live Map", icon: MapIcon }, { key: "kpi", label: "Driver KPI", icon: Gauge }].map(({ key, label, icon }) => {
               const Icon = icon;
               return (
                 <button key={key} onClick={() => setView(key)} className="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5"
@@ -195,6 +197,7 @@ export default function OrderTracking() {
             })}
           </div>
 
+          {view === "map" && <LiveMapPanel onOpen={setDetailId} />}
           {view === "kpi" && <DriverKpi onPickDriver={pickDriver} />}
 
           {/* Kotak tabel mengisi sisa tinggi layar: judul & filter diam, isi tabel di-scroll, pagination selalu kelihatan */}

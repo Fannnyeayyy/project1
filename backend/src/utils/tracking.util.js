@@ -44,6 +44,10 @@ const TRUCK_CAPACITY = Math.max(...Object.values(VEHICLE_TYPES).map((t) => t.cap
 //   pesanan hanya untuk HARI INI · ETA = berangkat + ETA_DAYS · lewat ETA & belum check in → Delayed (driver wajib alasan)
 //   hari ke-CANCEL_AFTER_DAYS dari berangkat & belum check in → batal otomatis (sudah di jalan → Returning, barang dibawa balik)
 const ETA_DAYS = 3;
+// Live Map: HP driver mengirim lokasi tiap POSITION_EVERY_MIN menit selama On the Way.
+// Lebih lama dari STALE_AFTER_MIN tanpa kiriman → ditandai "lokasi terakhir … lalu" (bukan live).
+const POSITION_EVERY_MIN = 10;
+const STALE_AFTER_MIN = 25;
 const CANCEL_AFTER_DAYS = 10;
 // SJ yang masih menahan driver & truk. Returning = batal otomatis, truk sedang membawa barang balik
 const ACTIVE_SJ_STATUS = ['On Process', 'Delayed', 'Returning'];
@@ -83,6 +87,10 @@ const ensureTrackingColumns = async (sequelize) => {
       vehicleId: { type: DataTypes.INTEGER, allowNull: true },
       autoCancelled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     },
+    locations: {
+      latitude:  { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+      longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+    },
     stock_movements: {
       deliveryNoteId: { type: DataTypes.INTEGER, allowNull: true },
     },
@@ -106,5 +114,5 @@ const ensureTrackingColumns = async (sequelize) => {
 
 module.exports = {
   STEPS, LAST_STEP, stepLabel, LOCATION_TYPES, DIRECTIONS, ACTIVE_STATUS, ACTIVE_SJ_STATUS, RUNNING_SJ_STATUS,
-  TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS, ensureTrackingColumns,
+  TRUCK_CAPACITY, VEHICLE_TYPES, ETA_DAYS, CANCEL_AFTER_DAYS, POSITION_EVERY_MIN, STALE_AFTER_MIN, ensureTrackingColumns,
 };
